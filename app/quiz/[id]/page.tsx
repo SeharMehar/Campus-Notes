@@ -15,8 +15,6 @@ interface MCQ {
   id: string;
   question: string;
   options: string[];
-  correct_option: number;
-  explanation: string;
 }
 
 interface AnswerRecord {
@@ -24,6 +22,7 @@ interface AnswerRecord {
   userAnswer: string;
   correctAnswer: string;
   isCorrect: boolean;
+  explanation: string;
 }
 
 function isMCQ(value: unknown): value is MCQ {
@@ -32,12 +31,7 @@ function isMCQ(value: unknown): value is MCQ {
   return typeof question.question === 'string' &&
     Array.isArray(question.options) &&
     question.options.length === 4 &&
-    question.options.every((option) => typeof option === 'string') &&
-    typeof question.correct_option === 'number' &&
-    Number.isInteger(question.correct_option) &&
-    question.correct_option >= 0 &&
-    question.correct_option < 4 &&
-    typeof question.explanation === 'string';
+    question.options.every((option) => typeof option === 'string');
 }
 
 export default function QuizWithBackNavigation({ params }: { params: Promise<{ id: string }> }) {
@@ -52,8 +46,11 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
   const [answeredCount, setAnsweredCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [quizError, setQuizError] = useState('');
+  const [quizToken, setQuizToken] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [quizCompleted, setQuizCompleted] = useState(false);
   const [userAnswers, setUserAnswers] = useState<AnswerRecord[]>([]);
+  const [answerIndices, setAnswerIndices] = useState<number[]>([]);
   const [moduleInfo, setModuleInfo] = useState<{ title: string; courseId: string } | null>(null);
   const [attemptStats, setAttemptStats] = useState({ attempts: 0, best: 0 });
 
@@ -81,12 +78,13 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
       }
 
       const questions = Array.isArray(generated.questions) ? generated.questions.filter(isMCQ) : [];
-      if (questions.length === 0) {
+      if (questions.length === 0 || typeof generated.quizToken !== 'string') {
         setMcqs([]);
-        setQuizError('This module does not have any valid quiz questions yet.');
+        setQuizError('This module quiz could not be prepared. Please try again.');
         return;
       }
 
+      setQuizToken(generated.quizToken);
       setMcqs(questions.map((question: MCQ, index: number) => ({
         ...question,
         id: `${moduleId}-${index}`,
@@ -122,28 +120,46 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
     if (selectedOption !== null) return;
 
     setSelectedOption(index);
+    setAnswerIndices((prev) => [...prev, index]);
     setAnsweredCount((prev) => prev + 1);
 
-    const isCorrect = index === currentMcq.correct_option;
-    if (isCorrect) setScore((prev) => prev + 1);
-
-    setUserAnswers((prev) => [
-      ...prev,
-      {
-        question: currentMcq.question,
-        userAnswer: currentMcq.options[index],
-        correctAnswer: currentMcq.options[currentMcq.correct_option],
-        isCorrect,
-      },
-    ]);
   };
 
-  const handleNextQuestion = () => {
+  const handleNextQuestion = async () => {
+    if (submitting) return;
     if (currentIndex < mcqs.length - 1) {
       setCurrentIndex((prev) => prev + 1);
       setSelectedOption(null);
-    } else {
-      const finalPercent = Math.round((score / mcqs.length) * 100);
+      return;
+    }
+
+    setSubmitting(true);
+    setQuizError('');
+    try {
+      const response = await fetch('/api/quiz/attempt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ moduleId, answers: answerIndices, quizToken }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof result.error === 'string' ? result.error : 'Unable to save quiz result.');
+      }
+
+      const finalPercent = Number(result.score) || 0;
+      const correctCount = Number(result.correct) || 0;
+      const answerResults = Array.isArray(result.answers) ? result.answers : [];
+      setScore(correctCount);
+      setUserAnswers(answerResults.map((answer: { question: string; selectedOption: number; correctOption: number; correct: boolean; explanation: string }, index: number) => ({
+        question: answer.question,
+        userAnswer: mcqs[index]?.options[answer.selectedOption] ?? 'No answer',
+        correctAnswer: mcqs[index]?.options[answer.correctOption] ?? '',
+        isCorrect: answer.correct,
+        explanation: answer.explanation,
+      })));
+      if (result.passed && moduleInfo?.courseId) {
+        track('module_completed', { courseId: moduleInfo.courseId, moduleId, value: finalPercent });
+      }
       try {
         const key = `quiz_stats_${moduleId}`;
         const previous = JSON.parse(localStorage.getItem(key) || '{"attempts":0,"best":0}');
@@ -156,22 +172,14 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
       } catch {
         setAttemptStats({ attempts: 1, best: finalPercent });
       }
-      if (moduleInfo?.courseId) {
-        const progressKey = `progress_${moduleInfo.courseId}`;
-        try {
-          const completed = JSON.parse(localStorage.getItem(progressKey) || '[]');
-          const completedIds = Array.isArray(completed) ? completed : [];
-          if (!completedIds.includes(moduleId)) {
-            localStorage.setItem(progressKey, JSON.stringify([...completedIds, moduleId]));
-          }
-        } catch {
-          localStorage.setItem(progressKey, JSON.stringify([moduleId]));
-        }
-      }
       addQuizRecord({ moduleId: String(moduleId), title: moduleInfo?.title ?? 'Module', score: finalPercent, at: new Date().toISOString() });
       markStudyDay();
       track('quiz_completed', { courseId: moduleInfo?.courseId, moduleId, value: finalPercent });
       setQuizCompleted(true);
+    } catch (error) {
+      setQuizError(error instanceof Error ? error.message : 'Unable to save quiz result. Please try again.');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -181,6 +189,8 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
     setScore(0);
     setAnsweredCount(0);
     setUserAnswers([]);
+    setAnswerIndices([]);
+    setQuizError('');
     setQuizCompleted(false);
     void fetchQuizMCQs();
   };
@@ -218,7 +228,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
   const progressPercentage = Math.round(((currentIndex + 1) / totalQuestions) * 100);
 
   const circ = 2 * Math.PI * 54;
-  const passed = percentageScore >= 50;
+  const passed = percentageScore >= 80;
 
   return (
     <div className="flex min-h-screen flex-col bg-white font-sans text-slate-800">
@@ -246,7 +256,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
             <div className="relative h-40 w-40 shrink-0">
               <svg viewBox="0 0 120 120" className="h-40 w-40 -rotate-90">
                 <circle cx="60" cy="60" r="54" fill="none" stroke="#f1ece5" strokeWidth="12" />
-                <circle cx="60" cy="60" r="54" fill="none" stroke={passed ? '#b85c38' : '#ea2027'} strokeWidth="12" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - percentageScore / 100)} />
+                <circle cx="60" cy="60" r="54" fill="none" stroke={passed ? '#b85c38' : '#6d6055'} strokeWidth="12" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - percentageScore / 100)} />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
                 <span className="text-3xl font-bold text-slate-900">{percentageScore}%</span>
@@ -257,7 +267,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
               <div className="mb-3 grid grid-cols-3 gap-3 text-center">
                 <div className="bg-[#f1ece5] p-4"><span className="block text-3xl font-bold text-slate-900">{totalQuestions}</span><span className="text-xs font-semibold text-slate-600">Questions</span></div>
                 <div className="border-b-4 border-[#b85c38] bg-[#f1ece5] p-4"><span className="block text-3xl font-bold text-[#b85c38]">{score}</span><span className="text-xs font-semibold text-slate-600">Correct</span></div>
-                <div className="border-b-4 border-[#ea2027] bg-[#f1ece5] p-4"><span className="block text-3xl font-bold text-[#ea2027]">{incorrectCount}</span><span className="text-xs font-semibold text-slate-600">Incorrect</span></div>
+                <div className="border-b-4 border-[#6d6055] bg-[#f1ece5] p-4"><span className="block text-3xl font-bold text-[#6d6055]">{incorrectCount}</span><span className="text-xs font-semibold text-slate-600">Incorrect</span></div>
               </div>
               <p className="text-xs font-medium text-slate-500">Attempts on this quiz: {attemptStats.attempts} | Best score: {attemptStats.best}%</p>
             </div>
@@ -271,6 +281,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
                   <th className="border border-white/30 p-3">Question</th>
                   <th className="border border-white/30 p-3">Your answer</th>
                   <th className="border border-white/30 p-3">Correct answer</th>
+                  <th className="border border-white/30 p-3">Explanation</th>
                   <th className="border border-white/30 p-3 text-center">Result</th>
                 </tr>
               </thead>
@@ -280,8 +291,9 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
                     <td className="border border-slate-200 p-3 font-medium">{row.question}</td>
                     <td className="border border-slate-200 p-3">{row.userAnswer}</td>
                     <td className="border border-slate-200 p-3">{row.correctAnswer}</td>
+                    <td className="border border-slate-200 p-3">{row.explanation}</td>
                     <td className="border border-slate-200 p-3 text-center font-bold">
-                      {row.isCorrect ? <span className="text-[#b85c38]">✔ Pass</span> : <span className="text-[#ea2027]">✘ Fail</span>}
+                      {row.isCorrect ? <span className="text-[#b85c38]">✔ Pass</span> : <span className="text-[#6d6055]">✘ Fail</span>}
                     </td>
                   </tr>
                 ))}
@@ -299,8 +311,15 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
           <div className="mb-6 flex items-center justify-between gap-4 text-sm font-semibold text-slate-700">
             <span className="shrink-0">Question {currentIndex + 1} of {totalQuestions}</span>
             <div className="h-2.5 max-w-md flex-1 overflow-hidden rounded-full bg-[#f1ece5]"><div className="h-full bg-[#b85c38] transition-all duration-300" style={{ width: `${progressPercentage}%` }} /></div>
-            <span className="shrink-0">Score: {score} / {answeredCount}</span>
+            <span className="shrink-0">Answered: {answeredCount} / {totalQuestions}</span>
           </div>
+
+          {quizError && (
+            <p role="alert" className="mb-5 rounded-xl border border-[#d6c6b8] bg-[#f1ece5] p-3 text-sm font-semibold text-[#6d6055]">
+              {quizError}
+              {quizError.toLowerCase().includes('sign in') && <Link href="/login" className="ml-2 underline">Sign in</Link>}
+            </p>
+          )}
 
           <h2 className="mb-6 text-2xl font-bold leading-9 text-slate-900">{currentMcq.question}</h2>
 
@@ -308,12 +327,10 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
             {currentMcq.options.map((optionText, idx) => {
               const optionLabel = String.fromCharCode(65 + idx);
               const isSelected = selectedOption === idx;
-              const isCorrect = idx === currentMcq.correct_option;
               let style = 'bg-[#f1ece5] hover:bg-[#e7ded4] text-slate-800';
               let badge = null;
               if (selectedOption !== null) {
-                if (isCorrect) { style = 'bg-[#b85c38] text-white'; badge = <span className="text-xs font-bold">✔ Correct</span>; }
-                else if (isSelected) { style = 'bg-[#ea2027] text-white'; badge = <span className="text-xs font-bold">✘ Incorrect</span>; }
+                if (isSelected) { style = 'bg-[#b85c38] text-white'; badge = <span className="text-xs font-bold">Selected</span>; }
                 else style = 'bg-[#f1ece5] text-slate-400';
               }
               return (
@@ -330,14 +347,13 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
           </div>
 
           {selectedOption !== null && (
-            <div className="mb-6 border-l-[5px] border-[#b85c38] bg-[#f1ece5] p-5 text-[15px] leading-7 text-slate-800">
-              <h3 className="mb-1 font-bold text-slate-900">Explanation</h3>
-              <p>{currentMcq.explanation}</p>
-            </div>
+            <p className="mb-6 border-l-[5px] border-[#b85c38] bg-[#f1ece5] p-4 text-sm leading-6 text-slate-700">
+              Your answer is saved. The correct answer and explanation will be shown after submission.
+            </p>
           )}
 
           {selectedOption !== null && (
-            <div className="flex justify-end"><button onClick={handleNextQuestion} className="w3-btn px-7 text-sm">{currentIndex < totalQuestions - 1 ? 'Next question ❯' : 'Finish quiz ❯'}</button></div>
+            <div className="flex justify-end"><button onClick={handleNextQuestion} disabled={submitting} className="w3-btn px-7 text-sm disabled:cursor-wait disabled:opacity-60">{submitting ? 'Saving quiz…' : currentIndex < totalQuestions - 1 ? 'Next question ❯' : 'Finish quiz ❯'}</button></div>
           )}
         </main>
       )}

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createHash } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { loadCourseAccess, moduleAccessFailure } from '@/lib/courseAccess';
 import {
   AiConfigError,
   AiEmptyResponseError,
@@ -80,6 +81,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Unable to load this module right now.' }, { status: 500 });
     }
     if (!mod) return NextResponse.json({ error: 'This module could not be found.' }, { status: 404 });
+
+    const courseAccess = await loadCourseAccess(request, String(mod.course_id));
+    const accessibleModule = courseAccess?.modules.find((module) => String(module.id) === moduleId);
+    if (!accessibleModule) return NextResponse.json({ error: 'This module could not be found.' }, { status: 404 });
+    if (!accessibleModule.unlocked) {
+      const failure = moduleAccessFailure(accessibleModule);
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
 
     const content = typeof mod.content === 'string' ? mod.content.trim() : '';
     if (content.length < 50) return fallbackResponse(mod.title, content);

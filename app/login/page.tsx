@@ -18,9 +18,46 @@ export default function LoginPage() {
 
   const supabase = createBrowserClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    { auth: { flowType: 'pkce' } }
   );
   const router = useRouter();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const callbackError = params.get('error');
+    const errorTimer = callbackError
+      ? window.setTimeout(() => setErrorMsg(callbackError), 0)
+      : undefined;
+    if (params.get('oauth') !== 'success') {
+      return () => {
+        if (errorTimer !== undefined) window.clearTimeout(errorTimer);
+      };
+    }
+
+    let cancelled = false;
+    void fetch('/api/auth/session', { cache: 'no-store' })
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Google sign-in session could not be loaded.');
+        return result.user as { id?: string; email: string; name?: string; role: string };
+      })
+      .then((user) => {
+        if (cancelled) return;
+        localStorage.setItem('user', JSON.stringify(user));
+        setSuccessMsg('Google sign-in successful. Redirecting...');
+        const destination = user.role === 'ADMIN' ? '/admin' : user.role === 'TEACHER' ? '/teacher' : '/student';
+        router.replace(destination);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) setErrorMsg(error instanceof Error ? error.message : 'Google sign-in failed.');
+      });
+
+    return () => {
+      cancelled = true;
+      if (errorTimer !== undefined) window.clearTimeout(errorTimer);
+    };
+  }, [router]);
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,8 +68,6 @@ export default function LoginPage() {
     setSuccessMsg('');
 
     const cleanEmail = email.trim().toLowerCase();
-    let apiMessage = ''; 
-
     try {
       const res = await fetch('/api/auth/login', {
         method: 'POST',
@@ -51,51 +86,22 @@ export default function LoginPage() {
         setTimeout(() => {
           if (result.user.role === 'ADMIN' || cleanEmail === 'admin@ptut.com') {
             router.push('/admin');
+          } else if (result.user.role === 'TEACHER') {
+            router.push('/teacher');
           } else {
-            router.push('/');
+            router.push('/student');
           }
         }, 600);
         return;
       }
-
-      console.warn('Login API answered:', res.status, result.error);
-      if (res.status >= 500) apiMessage = result.error || 'Server error. Check the terminal for details.';
+      setSuccessMsg('');
+      setErrorMsg(typeof result.error === 'string' ? result.error : 'Unable to sign in. Please try again.');
     } catch (apiErr) {
       console.error('Login API could not be reached:', apiErr);
-      apiMessage = 'Could not reach the server. Is npm run dev running?';
-    }
-
-    
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email: cleanEmail,
-      password,
-    });
-
-    if (error) {
       setSuccessMsg('');
-      setErrorMsg(apiMessage || 'Invalid login credentials');
+      setErrorMsg('Could not reach the server. Please try again.');
+    } finally {
       setLoading(false);
-      return;
-    }
-
-    if (data?.user) {
-      router.refresh();
-      const { data: profile } = await supabase
-        .from('profiles')
-        .select('role')
-        .eq('id', data.user.id)
-        .single();
-
-      setErrorMsg('');
-      setSuccessMsg('Login Successful! Redirecting...');
-
-      setTimeout(() => {
-        if (profile?.role === 'ADMIN' || cleanEmail === 'admin@ptut.com') {
-          router.push('/admin');
-        } else {
-          router.push('/');
-        }
-      }, 600);
     }
   };
 
@@ -104,16 +110,17 @@ export default function LoginPage() {
     setErrorMsg('');
     setSuccessMsg('');
 
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-
-    if (error) {
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) throw error;
+    } catch (error) {
       setSuccessMsg('');
-      setErrorMsg(error.message);
+      setErrorMsg(error instanceof Error ? error.message : 'Could not start Google sign-in.');
       setLoading(false);
     }
   };
@@ -151,7 +158,7 @@ export default function LoginPage() {
             <div className="mb-6 text-center">
               <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-orange-600"><ShieldCheck className="h-6 w-6" /></span>
               <h1 className="text-2xl font-black text-slate-900">Sign In</h1>
-              <p className="mt-1 text-xs text-slate-500">Access Admin Portal or Student Profile</p>
+              <p className="mt-1 text-xs text-slate-500">Sign in to your assigned role</p>
             </div>
 
             {errorMsg && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-center text-xs text-red-600">{errorMsg}</div>}

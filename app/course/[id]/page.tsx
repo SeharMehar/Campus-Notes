@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   ArrowRight,
   Sparkles,
-  HelpCircle,
   ChevronRight,
   CheckCircle,
   Copy,
@@ -15,14 +14,13 @@ import {
   AlertTriangle,
   Bookmark,
   Download,
-  Clock
+  Clock,
 } from 'lucide-react';
 import SiteHeader from '@/components/SiteHeader';
 import SiteFooter from '@/components/SiteFooter';
 import TutorChat from '@/components/TutorChat';
 import ModuleIllustration from '@/components/ModuleIllustration';
 import { track } from '@/lib/track';
-import { supabase } from '@/lib/supabase';
 import { bump, getLastVisit, isBookmarked, markStudyDay, setLastVisit, toggleBookmark } from '@/lib/progress';
 import Link from 'next/link';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
@@ -38,6 +36,8 @@ interface Module {
   title: string;
   content: string | null;
   position: number;
+  unlocked: boolean;
+  lockReason: 'login' | 'enrollment' | 'quiz' | null;
 }
 
 interface Course {
@@ -58,9 +58,11 @@ export default function CourseModulesPage() {
   const [activeModule, setActiveModule] = useState<Module | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
+  const [accessAllowed, setAccessAllowed] = useState(true);
+  const [enrollmentStatus, setEnrollmentStatus] = useState('none');
+  const [requiresLogin, setRequiresLogin] = useState(false);
 
   const [completedModules, setCompletedModules] = useState<string[]>([]);
-  const [showSuccessMsg, setShowSuccessMsg] = useState(false);
 
   const [summaries, setSummaries] = useState<
     Record<string, { summary: string; source: string; notice?: string }>
@@ -88,42 +90,47 @@ export default function CourseModulesPage() {
       setFetchError('');
 
       try {
-        const { data: courseData, error: courseError } = await supabase
-          .from('courses')
-          .select('*')
-          .eq('id', courseId)
-          .maybeSingle();
-
-        if (courseError) {
-          console.error('Course fetch error:', courseError);
-        }
-
-        const { data: modulesData, error: modulesError } = await supabase
-          .from('modules')
-          .select('*')
-          .eq('course_id', courseId)
-          .order('position', { ascending: true });
-
-        if (modulesError) {
-          console.error('Modules fetch error:', modulesError);
-          throw modulesError;
-        }
+        const response = await fetch(`/api/course-modules?courseId=${encodeURIComponent(courseId)}`, { cache: 'no-store' });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Unable to load course modules.');
+        const courseData = result.course as Course;
+        const modulesData = (result.modules || []) as Module[];
+        const authenticated = result.authenticated === true;
+        const hasCourseAccess = result.hasCourseAccess === true;
+        const nextEnrollmentStatus = typeof result.enrollmentStatus === 'string' ? result.enrollmentStatus : 'none';
 
         if (!cancelled) {
           setCourse(courseData);
-          setModules(modulesData || []);
+          setModules(modulesData);
+          setAccessAllowed(hasCourseAccess);
+          setEnrollmentStatus(nextEnrollmentStatus);
+          setRequiresLogin(!authenticated);
           
           const wanted = new URLSearchParams(window.location.search).get('module');
           const last = getLastVisit();
           const resumeId = wanted || (last && String(last.courseId) === String(courseId) ? String(last.moduleId) : null);
-          const target = (modulesData || []).find((m: Module) => String(m.id) === resumeId);
-          setActiveModule(target || modulesData?.[0] || null);
+          const target = modulesData.find((module) => String(module.id) === resumeId);
+          const firstUnlocked = modulesData.find((module) => module.unlocked) || null;
+          setActiveModule(target?.unlocked ? target : firstUnlocked);
+          if (target && !target.unlocked) {
+            setFetchError(target.lockReason === 'login'
+              ? 'Sign in to continue to the next module.'
+              : target.lockReason === 'enrollment'
+                ? 'Request or receive enrollment before opening this module.'
+                : 'Pass every previous module quiz with at least 80% to unlock this module.');
+          } else if (!hasCourseAccess) {
+            setFetchError(!authenticated
+              ? 'You can preview the first module. Sign in to continue learning.'
+              : nextEnrollmentStatus === 'pending'
+                ? 'Your enrollment request is waiting for teacher approval.'
+                : 'You can preview the first module. Enroll or request access to continue.');
+          }
 
           if (!courseData) {
             console.warn('Course not found for ID:', courseId);
           }
 
-          if (!modulesData || modulesData.length === 0) {
+          if (modulesData.length === 0) {
             setFetchError(
               'No modules found for this course. Please check the course ID and database.'
             );
@@ -160,12 +167,17 @@ export default function CourseModulesPage() {
 
   useEffect(() => {
     if (!courseId) return;
-    try {
-      const saved = JSON.parse(localStorage.getItem(`progress_${courseId}`) || '[]');
-      setCompletedModules(Array.isArray(saved) ? saved : []);
-    } catch {
-      setCompletedModules([]);
-    }
+    fetch(`/api/progress?courseId=${encodeURIComponent(courseId)}`, { cache: 'no-store' })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (!data) return;
+        const completedIds = (data.progress || [])
+          .filter((row: { completed: boolean }) => row.completed)
+          .map((row: { module_id: string }) => row.module_id);
+        setCompletedModules(completedIds);
+        try { localStorage.setItem(`progress_${courseId}`, JSON.stringify(completedIds)); } catch {}
+      })
+      .catch(() => setCompletedModules([]));
   }, [courseId]);
 
   
@@ -184,18 +196,31 @@ export default function CourseModulesPage() {
     );
   };
 
-  const handleMarkComplete = () => {
+  const handleTakeQuiz = () => {
     if (!activeModule) return;
-    if (!completedModules.includes(activeModule.id)) track('module_completed', { courseId, moduleId: activeModule.id });
+    if (requiresLogin) {
+      router.push('/login');
+      return;
+    }
+    router.push(`/quiz/${activeModule.id}`);
+  };
 
-    const next = completedModules.includes(activeModule.id)
-      ? completedModules
-      : [...completedModules, activeModule.id];
-    setCompletedModules(next);
-    localStorage.setItem(`progress_${courseId}`, JSON.stringify(next));
-
-    setShowSuccessMsg(true);
-    setTimeout(() => setShowSuccessMsg(false), 3000);
+  const handleEnrollmentRequest = async () => {
+    const response = await fetch('/api/enrollments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ courseId }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (response.ok) {
+      setEnrollmentStatus(data.status);
+      setFetchError(data.status === 'pending'
+        ? 'Enrollment request submitted. Waiting for teacher approval.'
+        : 'Enrollment active. Reloading course access.');
+      if (data.status === 'active') window.location.reload();
+    } else {
+      setFetchError(data.error || 'Unable to request enrollment.');
+    }
   };
 
   const handleGenerateSummary = async () => {
@@ -293,9 +318,28 @@ export default function CourseModulesPage() {
   const idx = activeModule ? modules.findIndex((m) => m.id === activeModule.id) : -1;
   const prevMod = idx > 0 ? modules[idx - 1] : null;
   const nextMod = idx >= 0 && idx < modules.length - 1 ? modules[idx + 1] : null;
+  const nextLocked = !!nextMod && (!nextMod.unlocked || !activeModule || !completedModules.includes(activeModule.id));
   const wordCount = (activeModule?.content || '').trim().split(/\s+/).filter(Boolean).length;
   const readingMinutes = Math.max(1, Math.round(wordCount / 200));
-  const goTo = (m: Module) => { setActiveModule(m); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+  const goTo = (m: Module) => {
+    if (!m.unlocked) {
+      setFetchError(m.lockReason === 'login'
+        ? 'Sign in to continue to the next module.'
+        : m.lockReason === 'enrollment'
+          ? 'Enrollment is required before accessing this module.'
+          : 'Pass every previous module quiz with at least 80% before opening this module.');
+      return;
+    }
+    const moduleIndex = modules.findIndex((item) => item.id === m.id);
+    const previousModule = moduleIndex > 0 ? modules[moduleIndex - 1] : null;
+    if (previousModule && !completedModules.includes(previousModule.id)) {
+      setFetchError(`Pass the previous module quiz (${cleanTitle(previousModule.title)}) before opening this module.`);
+      return;
+    }
+    setFetchError('');
+    setActiveModule(m);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const handleSaveAsPdf = async () => {
     if (!activeModule || pdfLoading) return;
     const source = document.querySelector<HTMLElement>('.course-content');
@@ -437,12 +481,6 @@ export default function CourseModulesPage() {
 
   return (
     <div className="course-reader relative flex min-h-screen flex-col bg-[#fbf8f3] font-sans">
-      {showSuccessMsg && (
-        <div role="status" className="fixed left-1/2 top-20 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full bg-[#88432c] px-6 py-3 font-semibold text-white shadow-lg">
-          <CheckCircle className="h-5 w-5" /> Module Completed! Progress Saved.
-        </div>
-      )}
-
       <SiteHeader>
         <div className="hidden items-center gap-3 sm:flex">
           <span className="text-xs font-semibold text-slate-500">{completedModules.length}/{modules.length} done</span>
@@ -472,6 +510,7 @@ export default function CourseModulesPage() {
             {modules.map((mod) => {
               const isActive = activeModule?.id === mod.id;
               const isCompleted = completedModules.includes(mod.id);
+              const isLocked = !mod.unlocked;
               return (
                 <button
                   key={mod.id}
@@ -481,14 +520,18 @@ export default function CourseModulesPage() {
                   className={`flex w-full items-start justify-between gap-2 rounded-xl px-3.5 py-3 text-left text-[13px] leading-5 transition ${
                     isActive
                       ? 'bg-[#b85c38] font-semibold text-white shadow-sm shadow-orange-950/10'
-                      : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                      : isLocked ? 'text-slate-400 hover:bg-white' : 'text-slate-600 hover:bg-white hover:text-slate-900'
                   }`}
                 >
                   <span className="flex min-w-0 gap-2.5">
                     <span className={`shrink-0 font-mono text-[10px] ${isActive ? 'text-orange-100' : 'text-slate-400'}`}>{String(mod.position).padStart(2, '0')}</span>
                     <span className="line-clamp-2">{cleanTitle(mod.title)}</span>
                   </span>
-                  {isCompleted && <CheckCircle className={`mt-0.5 h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-[#cf7958]'}`} />}
+                  {isCompleted
+                    ? <CheckCircle className={`mt-0.5 h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-[#cf7958]'}`} />
+                    : isLocked
+                      ? <span className="mt-0.5 shrink-0 text-[10px] font-bold uppercase text-slate-400">{mod.lockReason === 'login' ? 'Sign in' : mod.lockReason === 'enrollment' ? 'Enroll' : 'Quiz'}</span>
+                      : null}
                 </button>
               );
             })}
@@ -497,7 +540,21 @@ export default function CourseModulesPage() {
 
         <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:py-8 lg:px-10">
           <div className="mx-auto max-w-[920px]">
-          {fetchError && <div role="alert" className="mb-5 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{fetchError}</div>}
+          {fetchError && (
+            <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              <span>{fetchError}</span>
+              {requiresLogin && !accessAllowed && (
+                <Link href="/login" className="rounded-full bg-[#88432c] px-4 py-2 text-xs font-bold text-white">
+                  Sign in to continue
+                </Link>
+              )}
+              {!requiresLogin && !accessAllowed && enrollmentStatus !== 'pending' && (
+                <button type="button" onClick={handleEnrollmentRequest} className="rounded-full bg-[#88432c] px-4 py-2 text-xs font-bold text-white">
+                  Request / enroll
+                </button>
+              )}
+            </div>
+          )}
 
           <nav aria-label="Breadcrumb" className="mb-5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-500">
             <Link href="/" className="transition hover:text-[#a45232]">Home</Link>
@@ -531,7 +588,7 @@ export default function CourseModulesPage() {
                 <button
                   type="button"
                   onClick={() => nextMod && goTo(nextMod)}
-                  disabled={!nextMod}
+                  disabled={!nextMod || nextLocked}
                   className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition hover:border-orange-800/30 hover:text-[#a45232] disabled:cursor-not-allowed disabled:opacity-40"
                   aria-label="Next module"
                   title="Next module"
@@ -748,17 +805,14 @@ export default function CourseModulesPage() {
               <ArrowLeft className="h-4 w-4" /> Previous module
             </button>
             <div className="flex flex-wrap justify-center gap-2">
-              <button onClick={handleMarkComplete} disabled={isCurrentModuleCompleted || !activeModule} className="inline-flex items-center gap-2 rounded-full bg-[#b85c38] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#88432c] disabled:cursor-not-allowed disabled:opacity-50">
-                {isCurrentModuleCompleted ? <><CheckCircle className="h-4 w-4" /> Completed</> : 'Mark complete'}
-              </button>
-              <button onClick={() => router.push(`/quiz/${activeModule?.id ?? courseId}`)} disabled={!activeModule} className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:border-orange-800/30 hover:text-[#a45232] disabled:opacity-50">
-                <HelpCircle className="h-4 w-4" /> Test yourself (Quiz)
+              <button onClick={handleTakeQuiz} disabled={!activeModule} className="inline-flex items-center gap-2 rounded-full bg-[#b85c38] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#88432c] disabled:cursor-not-allowed disabled:opacity-50">
+                {requiresLogin ? 'Sign in for quiz' : isCurrentModuleCompleted ? 'Retake quiz' : 'Take required quiz'}
               </button>
               <button onClick={() => router.push(`/flashcards/${activeModule?.id ?? courseId}`)} disabled={!activeModule} className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:border-orange-800/30 hover:text-[#a45232] disabled:opacity-50">
                 <Sparkles className="h-4 w-4" /> Flashcards
               </button>
             </div>
-            <button onClick={() => nextMod && goTo(nextMod)} disabled={!nextMod} className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
+            <button onClick={() => nextMod && goTo(nextMod)} disabled={!nextMod || nextLocked} className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
               Next module <ArrowRight className="h-4 w-4" />
             </button>
           </div>

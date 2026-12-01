@@ -127,7 +127,7 @@ export async function GET(request: Request) {
     { label: '80–100%', count: scores.filter((s) => s >= 80).length },
   ];
   const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-  const passRate = scores.length ? Math.round((scores.filter((s) => s >= 50).length / scores.length) * 100) : null;
+  const passRate = scores.length ? Math.round((scores.filter((s) => s >= 80).length / scores.length) * 100) : null;
 
   const recent = events.slice(0, 12).map((e) => ({
     at: e.created_at,

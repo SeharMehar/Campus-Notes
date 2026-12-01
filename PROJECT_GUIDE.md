@@ -36,7 +36,7 @@ lib/ai.ts                    all AI calls (summary, chat, quiz) in one place
 lib/session.ts               signed session cookie helpers
 lib/progress.ts              streak, XP, badges (localStorage)
 lib/track.ts                 browser-side event tracking
-components/                  Brand, SiteHeader/Footer, Charts, AnalyticsPanel, TutorChat, ThemeToggle
+components/                  Brand, SiteHeader/Footer, Charts, AnalyticsPanel, TutorChat
 ```
 
 ## 5. How the main features work

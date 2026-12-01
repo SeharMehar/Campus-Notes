@@ -73,7 +73,10 @@ export default function AnalyticsPanel() {
     }
   }, [days]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void load(); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [load]);
 
   const exportCsv = () => {
     if (!data) return;
@@ -108,7 +111,7 @@ export default function AnalyticsPanel() {
         </div>
       </div>
 
-      {err && <div className="mb-4 border-l-4 border-red-500 bg-red-50 p-4 text-sm font-semibold text-red-700">{err}</div>}
+      {err && <div className="mb-4 border-l-4 border-[#6d6055] bg-[#f1ece5] p-4 text-sm font-semibold text-[#6d6055]">{err}</div>}
       {loading && !data && <div className="h-64 animate-pulse bg-[#f1ece5]" />}
 
       {data?.setupNeeded && (
@@ -124,7 +127,7 @@ export default function AnalyticsPanel() {
             <Kpi icon={Users} label="Unique learners" value={data.totals.visitors} hint={`${data.totals.returningVisitors} came back`} accent="#6d6055" />
             <Kpi icon={Eye} label="Module views" value={data.totals.moduleViews} hint={`${data.totals.pageViews} library visits`} accent="#b85c38" />
             <Kpi icon={Sparkles} label="AI summaries" value={data.totals.summaries} hint={`${data.totals.tutorMessages} tutor questions`} accent="#d08c4c" />
-            <Kpi icon={ListChecks} label="Quizzes taken" value={data.totals.quizzes} hint={`${data.totals.completions} modules completed`} accent="#ea2027" />
+            <Kpi icon={ListChecks} label="Quizzes taken" value={data.totals.quizzes} hint={`${data.totals.completions} modules completed`} accent="#6d6055" />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-3">
@@ -140,13 +143,13 @@ export default function AnalyticsPanel() {
                 centerLabel="average score"
                 centerValue={data.totals.avgScore === null ? '–' : `${data.totals.avgScore}%`}
                 slices={[
-                  { label: '0–39%', value: data.scoreBuckets[0].count, color: '#ea2027' },
+                  { label: '0–39%', value: data.scoreBuckets[0].count, color: '#6d6055' },
                   { label: '40–59%', value: data.scoreBuckets[1].count, color: '#f59e0b' },
                   { label: '60–79%', value: data.scoreBuckets[2].count, color: '#6d6055' },
                   { label: '80–100%', value: data.scoreBuckets[3].count, color: '#b85c38' },
                 ]}
               />
-              <p className="mt-4 text-xs font-semibold text-slate-500">Pass rate (≥ 50%): <span className="text-slate-900">{data.totals.passRate === null ? '–' : `${data.totals.passRate}%`}</span></p>
+              <p className="mt-4 text-xs font-semibold text-slate-500">Pass rate (≥ 80%): <span className="text-slate-900">{data.totals.passRate === null ? '–' : `${data.totals.passRate}%`}</span></p>
             </section>
           </div>
 
@@ -163,7 +166,7 @@ export default function AnalyticsPanel() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             <section className="bg-white p-5 shadow-sm ring-1 ring-slate-200">
-              <h2 className="mb-1 flex items-center gap-2 text-lg font-bold text-slate-900"><Target className="h-5 w-5 text-[#ea2027]" /> Modules students find hardest</h2>
+              <h2 className="mb-1 flex items-center gap-2 text-lg font-bold text-slate-900"><Target className="h-5 w-5 text-[#6d6055]" /> Modules students find hardest</h2>
               <p className="mb-4 text-xs text-slate-500">Lowest average quiz score. Good candidates for better notes.</p>
               {data.weakestModules.length === 0 ? (
                 <p className="py-6 text-center text-sm text-slate-400">No quiz attempts yet.</p>
@@ -175,7 +178,7 @@ export default function AnalyticsPanel() {
                       <tr key={m.id} className="even:bg-[#f4efe8]">
                         <td className="p-2.5 font-medium text-slate-800">{m.title}</td>
                         <td className="p-2.5 text-center text-slate-600">{m.quizzes}</td>
-                        <td className={`p-2.5 text-center font-bold ${(m.avgScore ?? 0) < 50 ? 'text-[#ea2027]' : 'text-[#b85c38]'}`}>{m.avgScore}%</td>
+                        <td className={`p-2.5 text-center font-bold ${(m.avgScore ?? 0) < 80 ? 'text-[#6d6055]' : 'text-[#b85c38]'}`}>{m.avgScore}%</td>
                       </tr>
                     ))}
                   </tbody>

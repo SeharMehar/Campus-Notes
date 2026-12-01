@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { AiConfigError, askClaude, extractJson } from '@/lib/ai';
+import { loadCourseAccess, moduleAccessFailure } from '@/lib/courseAccess';
+import { createQuizToken } from '@/lib/quizToken';
 
 export const maxDuration = 60;
 
@@ -47,6 +49,18 @@ function prepareQuiz(questions: QuizQuestion[]): QuizQuestion[] {
   });
 }
 
+function quizResponse(questions: QuizQuestion[], moduleId: string, source: string) {
+  const prepared = prepareQuiz(questions);
+  return NextResponse.json({
+    questions: prepared.map((question) => ({
+      question: question.question,
+      options: question.options,
+    })),
+    quizToken: createQuizToken(moduleId, prepared),
+    source,
+  });
+}
+
 function fallbackQuiz(moduleTitle: string, content: string): QuizQuestion[] {
   const topic = moduleTitle.replace(/^Module\s*\d+:\s*/i, '').trim() || 'this module';
   const hasDefinitions = /definition|principle|concept|means|is\s/i.test(content);
@@ -78,6 +92,14 @@ export async function POST(request: Request) {
 
     if (error || !module) return NextResponse.json({ error: 'Module not found.' }, { status: 404 });
 
+    const courseAccess = await loadCourseAccess(request, String(module.course_id));
+    const accessibleModule = courseAccess?.modules.find((item) => String(item.id) === moduleId);
+    if (!accessibleModule) return NextResponse.json({ error: 'Module not found.' }, { status: 404 });
+    if (!accessibleModule.unlocked) {
+      const failure = moduleAccessFailure(accessibleModule);
+      return NextResponse.json({ error: failure.error }, { status: failure.status });
+    }
+
     const notes = typeof module.content === 'string' ? module.content.slice(0, 12000) : '';
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
     if (notes.trim().length >= 50 && canGenerateAiQuiz(ip)) {
@@ -100,7 +122,7 @@ Create exactly 8 questions. Use only facts in the notes. Mix conceptual, compari
           typeof question.explanation === 'string'
         ) : [];
         if (questions.length >= 4) {
-          return NextResponse.json({ questions: prepareQuiz(questions), source: 'ai' });
+          return quizResponse(questions, moduleId, 'ai');
         }
       } catch (generationError) {
         if (!(generationError instanceof AiConfigError)) console.error('Quiz generation failed:', generationError);
@@ -133,14 +155,11 @@ Create exactly 8 questions. Use only facts in the notes. Mix conceptual, compari
       );
 
       if (validStoredMcqs.length > 0) {
-        return NextResponse.json({
-          questions: prepareQuiz(validStoredMcqs),
-          source: 'mcq-bank',
-        });
+        return quizResponse(validStoredMcqs, moduleId, 'mcq-bank');
       }
     }
 
-    return NextResponse.json({ questions: prepareQuiz(fallbackQuiz(module.title, notes)), source: 'fallback' });
+    return quizResponse(fallbackQuiz(module.title, notes), moduleId, 'fallback');
   } catch {
     return NextResponse.json({ error: 'Unable to generate quiz.' }, { status: 500 });
   }

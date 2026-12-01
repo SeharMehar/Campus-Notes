@@ -39,8 +39,28 @@ export default function ProgressPage() {
       (m ?? []).forEach((row: { course_id: string | number }) => { counts[String(row.course_id)] = (counts[String(row.course_id)] || 0) + 1; });
       setCourses(list);
       setModuleCount(counts);
-      setCompleted(getCompletedByCourse(list.map((x) => x.id)));
-      setHistory(getQuizHistory());
+      const progressResponse = await fetch('/api/progress', { cache: 'no-store' });
+      if (progressResponse.ok) {
+        const data = await progressResponse.json();
+        const serverCompleted: Record<string, string[]> = {};
+        list.forEach((course) => { serverCompleted[course.id] = []; });
+        (data.progress || []).forEach((row: { course_id: string; module_id: string; completed: boolean }) => {
+          if (row.completed) serverCompleted[String(row.course_id)] = [
+            ...(serverCompleted[String(row.course_id)] || []),
+            row.module_id,
+          ];
+        });
+        setCompleted(serverCompleted);
+        setHistory((data.attempts || []).map((row: { module_id: string; score: number; attempted_at: string }) => ({
+          moduleId: row.module_id,
+          title: 'Module quiz',
+          score: row.score,
+          at: row.attempted_at,
+        })));
+      } else {
+        setCompleted(getCompletedByCourse(list.map((x) => x.id)));
+        setHistory(getQuizHistory());
+      }
       setBookmarks(getBookmarks());
       setDays(getStudyDays());
       setCounters(getCounters());

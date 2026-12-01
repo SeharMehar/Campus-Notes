@@ -108,67 +108,69 @@ export default function CampusNotesHome() {
   const itemsPerPage = 6;
 
   useEffect(() => {
-    track('page_view');
-    
-    
-    setLastVisit(getLastVisit());
-    setStreak(getStreak(getStudyDays()).current);
+    const timer = window.setTimeout(() => {
+      track('page_view');
 
-    const savedUser = localStorage.getItem('user');
-    if (savedUser) {
-      try {
-        setUser(JSON.parse(savedUser));
-      } catch {
-        localStorage.removeItem('user');
+      setLastVisit(getLastVisit());
+      setStreak(getStreak(getStudyDays()).current);
+
+      const savedUser = localStorage.getItem('user');
+      if (savedUser) {
+        try {
+          setUser(JSON.parse(savedUser));
+        } catch {
+          localStorage.removeItem('user');
+        }
       }
-    }
 
-    const progressMap: Record<string, string[]> = {};
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key || !key.startsWith('progress_')) continue;
-      try {
-        const saved = JSON.parse(localStorage.getItem(key) || '[]');
-        if (Array.isArray(saved)) progressMap[key.slice('progress_'.length)] = saved;
-      } catch (error) {
-        console.warn(`Unable to read saved progress for ${key}.`, error);
+      const progressMap: Record<string, string[]> = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith('progress_')) continue;
+        try {
+          const saved = JSON.parse(localStorage.getItem(key) || '[]');
+          if (Array.isArray(saved)) progressMap[key.slice('progress_'.length)] = saved;
+        } catch (error) {
+          console.warn(`Unable to read saved progress for ${key}.`, error);
+        }
       }
-    }
-    setUserProgressData(progressMap);
+      setUserProgressData(progressMap);
 
-    async function fetchCourses() {
-      setLoading(true);
-      setLoadError('');
+      async function fetchCourses() {
+        setLoading(true);
+        setLoadError('');
 
-      try {
-        const { data, error } = await supabase
-          .from('courses')
-          .select('*')
-          .order('created_at', { ascending: false });
+        try {
+          const { data, error } = await supabase
+            .from('courses')
+            .select('*')
+            .order('created_at', { ascending: false });
 
-        if (error) throw error;
+          if (error) throw error;
 
-        const { data: modules, error: modulesError } = await supabase
-          .from('modules')
-          .select('course_id');
+          const { data: modules, error: modulesError } = await supabase
+            .from('modules')
+            .select('course_id');
 
-        if (modulesError) throw modulesError;
+          if (modulesError) throw modulesError;
 
-        const counts: Record<string, number> = {};
-        modules?.forEach((module: { course_id: string }) => {
-          counts[module.course_id] = (counts[module.course_id] || 0) + 1;
-        });
-        setCourses(data || []);
-        setModuleCounts(counts);
-      } catch (error) {
-        console.error('Unable to load the course catalogue:', error);
-        setLoadError('We couldn’t load the course catalogue. Please try again in a moment.');
-      } finally {
-        setLoading(false);
+          const counts: Record<string, number> = {};
+          modules?.forEach((module: { course_id: string }) => {
+            counts[module.course_id] = (counts[module.course_id] || 0) + 1;
+          });
+          setCourses(data || []);
+          setModuleCounts(counts);
+        } catch (error) {
+          console.error('Unable to load the course catalogue:', error);
+          setLoadError('We couldn’t load the course catalogue. Please try again in a moment.');
+        } finally {
+          setLoading(false);
+        }
       }
-    }
 
-    fetchCourses();
+      void fetchCourses();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const filteredCourses = useMemo(() => courses.filter((course) => {
@@ -199,6 +201,7 @@ export default function CampusNotesHome() {
   return (
     <div className="landing-page min-h-screen text-slate-800">
       <SiteHeader
+        showDashboardLink={false}
         center={
           <label className="flex w-full max-w-[390px] items-center gap-2.5 rounded-full border border-slate-200 bg-slate-50 px-4 py-2.5 transition focus-within:border-orange-700 focus-within:bg-white">
             <Search aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400" />
@@ -214,10 +217,10 @@ export default function CampusNotesHome() {
         }
       >
         <Link
-          href={user?.role === 'ADMIN' ? '/admin' : '/login'}
+          href={user?.role === 'ADMIN' ? '/admin' : user?.role === 'TEACHER' ? '/teacher' : user?.role === 'STUDENT' ? '/student' : '/login'}
           className="rounded-full bg-[#6f3024] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#6f3024] sm:px-5"
         >
-          Admin portal
+          {user?.role === 'ADMIN' ? 'Admin dashboard' : user?.role === 'TEACHER' ? 'Teacher dashboard' : user?.role === 'STUDENT' ? 'Student dashboard' : 'Sign in'}
         </Link>
       </SiteHeader>
 
@@ -234,7 +237,7 @@ export default function CampusNotesHome() {
                 <span className="block font-serif font-medium italic text-[#cf7958]">your next big idea.</span>
               </h1>
               <p className="mt-6 max-w-[530px] text-[15px] leading-7 text-slate-600 sm:text-[17px] sm:leading-8">
-                Your university courses, helpful AI study tools and progress — all in one calm, focused place.
+                Preview the first module of any course without signing in. Create an account to unlock the next modules, pass quizzes and keep your learning progress.
               </p>
               <div className="mt-8 flex flex-wrap items-center gap-3">
                 <a
@@ -544,9 +547,9 @@ export default function CampusNotesHome() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 ['01', 'Choose a course', 'Find a subject that fits what you’re learning.'],
-                ['02', 'Explore each module', 'Work through clear, organised course notes.'],
-                ['03', 'Get a helping hand', 'Ask the AI tutor or make a quick summary.'],
-                ['04', 'Build your confidence', 'Practise with quizzes and track your progress.'],
+                ['02', 'Preview the first module', 'Read the opening lesson of every course as a guest.'],
+                ['03', 'Sign in and learn', 'Unlock the next lesson, then pass its quiz with at least 80%.'],
+                ['04', 'Keep moving forward', 'Each passed quiz unlocks the next module and saves your progress.'],
               ].map(([number, title, description]) => (
                 <article key={number} className="rounded-2xl border border-white/10 bg-white/[0.055] p-5">
                   <span className="font-mono text-xs font-bold tracking-widest text-[#f2dac7]">{number}</span>
@@ -566,7 +569,9 @@ export default function CampusNotesHome() {
             </div>
             <div className="divide-y divide-slate-200 rounded-3xl border border-slate-200 bg-white px-5 sm:px-7">
               {[
-                ['Do I need an account?', 'No. You can explore course notes, use the study tools and take quizzes without signing up. Your learning progress is saved on your device.'],
+                ['Do I need an account?', 'You can read the first module of each course as a guest. Sign in to unlock later modules, take quizzes, and save your learning progress.'],
+                ['How do I unlock the next module?', 'Sign in and pass the current module quiz with at least 80%. Every earlier module quiz must be passed before the next module opens.'],
+                ['How do I log out?', 'Choose Log out in the site header or dashboard. You can sign back in whenever you are ready.'],
                 ['What does the AI tutor use to answer?', 'The tutor uses the notes for the module you are studying to keep answers connected to your course material.'],
                 ['Can I use notes offline?', 'You can print a module or save it as a PDF using the print option on the course page.'],
                 ['Who maintains the course content?', 'Course material is added and reviewed by the CampusNotes administrators for the PTUT and ASTC learning community.'],

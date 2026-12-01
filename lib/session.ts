@@ -4,6 +4,7 @@ export const SESSION_COOKIE = 'cn_session';
 const MAX_AGE_SECONDS = 60 * 60 * 8; 
 
 export interface SessionUser {
+  id?: string;
   email: string;
   role: string;
   name?: string;
@@ -35,7 +36,7 @@ export function verifySessionToken(token: string | undefined | null): SessionUse
   try {
     const data = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
     if (typeof data.exp !== 'number' || data.exp < Date.now() / 1000) return null;
-    return { email: data.email, role: data.role, name: data.name };
+    return { id: data.id, email: data.email, role: data.role, name: data.name };
   } catch {
     return null;
   }

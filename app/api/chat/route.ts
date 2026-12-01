@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { loadCourseAccess, moduleAccessFailure } from '@/lib/courseAccess';
 import { AiConfigError, AiCredentialError, AiEmptyResponseError, ChatTurn, streamChat } from '@/lib/ai';
 
 export const maxDuration = 60;
@@ -47,6 +48,13 @@ export async function POST(request: Request) {
       return plain('Unable to load this module right now. Please try again in a moment.', 500);
     }
     if (!mod) return plain('This module could not be found.', 404);
+    const courseAccess = await loadCourseAccess(request, String(mod.course_id));
+    const accessibleModule = courseAccess?.modules.find((module) => String(module.id) === moduleId);
+    if (!accessibleModule) return plain('This module could not be found.', 404);
+    if (!accessibleModule.unlocked) {
+      const failure = moduleAccessFailure(accessibleModule);
+      return plain(failure.error, failure.status);
+    }
     const { data: course, error: courseError } = await supabaseAdmin
       .from('courses')
       .select('title')

@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, ArrowLeft, ArrowRight, Layers, FileText, HelpCircle, LayoutDashboard, Plus, Trash2, ChartColumn } from 'lucide-react';
+import { ArrowLeft, Layers, FileText, HelpCircle, LayoutDashboard, Plus, Trash2, ChartColumn, Users } from 'lucide-react';
 import SiteHeader from '@/components/SiteHeader';
 import AnalyticsPanel from '@/components/AnalyticsPanel';
 import SiteFooter from '@/components/SiteFooter';
@@ -16,6 +16,7 @@ interface Course {
   title: string;
   university?: string;
   category?: string;
+  enrollment_type?: 'self' | 'assigned' | 'approval';
 }
 
 interface Module {
@@ -35,6 +36,19 @@ interface MCQ {
   explanation: string;
 }
 
+interface ManagedUser {
+  id: string;
+  name: string;
+  email: string;
+  role: 'ADMIN' | 'STUDENT' | 'TEACHER';
+}
+
+type EnrollmentType = 'self' | 'assigned' | 'approval';
+
+function isEnrollmentType(value: string): value is EnrollmentType {
+  return value === 'self' || value === 'assigned' || value === 'approval';
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [isAdmin, setIsAdmin] = useState(false);
@@ -47,6 +61,7 @@ export default function AdminDashboardPage() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [modules, setModules] = useState<Module[]>([]);
   const [mcqs, setMcqs] = useState<MCQ[]>([]);
+  const [managedUsers, setManagedUsers] = useState<ManagedUser[]>([]);
 
   
   const [selectedCourseId, setSelectedCourseId] = useState<string>('');
@@ -57,7 +72,7 @@ export default function AdminDashboardPage() {
   const [courseCode, setCourseCode] = useState('');
   const [courseTitle, setCourseTitle] = useState('');
   const [courseCategory, setCourseCategory] = useState('Computer Science');
-  const [courseUniversity, setCourseUniversity] = useState('PTUT');
+  const [courseEnrollmentType, setCourseEnrollmentType] = useState<EnrollmentType>('self');
 
   
   const [moduleTitle, setModuleTitle] = useState('');
@@ -82,31 +97,7 @@ export default function AdminDashboardPage() {
     window.setTimeout(() => setNotice(null), 3500);
   };
 
-  useEffect(() => {
-    document.title = 'CampusNotes';
-    const savedUser = localStorage.getItem('user');
-    if (!savedUser) {
-      setIsAdmin(false);
-      return;
-    }
-
-    try {
-      const parsed = JSON.parse(savedUser);
-      if (parsed.role !== 'ADMIN') {
-        setIsAdmin(false);
-        return;
-      }
-      setUserEmail(parsed.email || 'admin@ptut.com');
-      setIsAdmin(true);
-      fetchCourses();
-    } catch {
-      localStorage.removeItem('user');
-      setIsAdmin(false);
-    }
-  }, []);
-
-  
-  const fetchCourses = async () => {
+  async function fetchCourses() {
     const { data } = await supabase.from('courses').select('*').order('created_at', { ascending: false });
     if (data && data.length > 0) {
       setCourses(data);
@@ -117,25 +108,35 @@ export default function AdminDashboardPage() {
     } else {
       setCourses([]);
     }
-  };
+  }
 
   
-  const fetchModules = async (courseId: string) => {
+  async function fetchModules(courseId: string) {
     setSelectedCourseId(courseId);
-    const { data } = await supabase.from('modules').select('*').eq('course_id', courseId).order('position', { ascending: true });
-    if (data && data.length > 0) {
-      setModules(data);
-      setSelectedModuleId(data[0].id);
-      fetchQuizAndMcqs(data[0].id);
-    } else {
+    try {
+      const response = await fetch(`/api/admin/modules?courseId=${encodeURIComponent(courseId)}`, { cache: 'no-store' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Unable to load modules.');
+      const data = Array.isArray(result.modules) ? result.modules as Module[] : [];
+      if (data.length > 0) {
+        setModules(data);
+        setSelectedModuleId(data[0].id);
+        void fetchQuizAndMcqs(data[0].id);
+      } else {
+        setModules([]);
+        setSelectedModuleId('');
+        setMcqs([]);
+      }
+    } catch (error) {
       setModules([]);
       setSelectedModuleId('');
       setMcqs([]);
+      showNotice(error instanceof Error ? error.message : 'Unable to load modules.', 'error');
     }
-  };
+  }
 
   
-  const fetchQuizAndMcqs = async (moduleId: string) => {
+  async function fetchQuizAndMcqs(moduleId: string) {
     setSelectedModuleId(moduleId);
     try {
       const response = await fetch(`/api/admin/mcqs?moduleId=${encodeURIComponent(moduleId)}`, { cache: 'no-store' });
@@ -148,7 +149,62 @@ export default function AdminDashboardPage() {
       setMcqs([]);
       showNotice(error instanceof Error ? error.message : 'Unable to load MCQs.', 'error');
     }
+  }
+
+  const fetchUsers = async () => {
+    try {
+      const response = await fetch('/api/admin/users', { cache: 'no-store' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Unable to load users.');
+      setManagedUsers(result.users || []);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Unable to load users.', 'error');
+    }
   };
+
+  const handleUserRoleChange = async (userId: string, role: 'STUDENT' | 'TEACHER') => {
+    try {
+      const response = await fetch('/api/admin/users', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId, role }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Unable to update user role.');
+      setManagedUsers((current) => current.map((user) => user.id === userId ? { ...user, role } : user));
+      showNotice(`User role updated to ${role}.`);
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Unable to update user role.', 'error');
+      await fetchUsers();
+    }
+  };
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const savedUser = localStorage.getItem('user');
+      if (!savedUser) {
+        setIsAdmin(false);
+        return;
+      }
+
+      try {
+        const parsed = JSON.parse(savedUser);
+        if (parsed.role !== 'ADMIN') {
+          setIsAdmin(false);
+          return;
+        }
+        setUserEmail(parsed.email || 'admin@ptut.com');
+        setIsAdmin(true);
+        void fetchCourses();
+      } catch {
+        localStorage.removeItem('user');
+        setIsAdmin(false);
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+    // The local admin session is initialized once on mount; auth navigation reloads this page.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   
 
@@ -164,12 +220,13 @@ export default function AdminDashboardPage() {
     const { data: existingCourse } = await supabase.from('courses').select('id').eq('code', normalizedCode).maybeSingle();
     if (existingCourse) courseId = `${safeBase}-${Date.now()}`;
 
-    const { data, error } = await supabase.from('courses').insert([
+    const { error } = await supabase.from('courses').insert([
       {
         id: courseId,
         code: normalizedCode,
         title: courseTitle.trim(),
         category: courseCategory,
+        enrollment_type: courseEnrollmentType,
       },
     ]).select();
 
@@ -181,6 +238,22 @@ export default function AdminDashboardPage() {
       showNotice('Course added successfully.');
     } else {
       showNotice(error?.message || 'Course could not be added. Please try again.', 'error');
+    }
+  };
+
+  const handleEnrollmentTypeChange = async (courseId: string, enrollmentType: EnrollmentType) => {
+    try {
+      const response = await fetch('/api/admin/courses', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ courseId, enrollmentType }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Unable to update enrollment mode.');
+      setCourses((current) => current.map((course) => course.id === courseId ? { ...course, enrollment_type: enrollmentType } : course));
+      showNotice('Course enrollment mode updated.');
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Unable to update enrollment mode.', 'error');
     }
   };
 
@@ -198,43 +271,41 @@ export default function AdminDashboardPage() {
     if (!selectedCourseId || !moduleTitle) return;
     setLoading(true);
 
-    const position = modules.length ? Math.max(...modules.map((module) => module.position || 0)) + 1 : 1;
-    const moduleId = crypto.randomUUID();
-    const { data, error } = await supabase.from('modules').insert([
-      {
-        id: moduleId,
-        course_id: selectedCourseId,
-        title: moduleTitle.trim(),
-        content: moduleContent.trim() || 'Module content goes here...',
-        position: position,
-      },
-    ]).select();
-
-    if (!error && data?.[0]) {
-      await supabase.from('quizzes').insert([{
-        id: crypto.randomUUID(),
-        module_id: data[0].id,
-        subject: moduleTitle.trim(),
-      }]);
-
-    }
-
-    setLoading(false);
-    if (!error) {
+    try {
+      const response = await fetch('/api/admin/modules', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          courseId: selectedCourseId,
+          title: moduleTitle.trim(),
+          content: moduleContent.trim(),
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Module could not be added. Please try again.');
       setModuleTitle('');
       setModuleContent('');
-      fetchModules(selectedCourseId);
+      await fetchModules(selectedCourseId);
       showNotice('Module added successfully.');
-    } else {
-      showNotice(error?.message || 'Module could not be added. Please try again.', 'error');
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Module could not be added. Please try again.', 'error');
+    } finally {
+      setLoading(false);
     }
   };
 
   
   const handleDeleteModule = async (moduleId: string) => {
     if (confirm('Are you sure you want to delete this module?')) {
-      await supabase.from('modules').delete().eq('id', moduleId);
-      fetchModules(selectedCourseId);
+      try {
+        const response = await fetch(`/api/admin/modules?id=${encodeURIComponent(moduleId)}`, { method: 'DELETE' });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Module could not be deleted.');
+        await fetchModules(selectedCourseId);
+        showNotice('Module deleted successfully.');
+      } catch (error) {
+        showNotice(error instanceof Error ? error.message : 'Module could not be deleted.', 'error');
+      }
     }
   };
 
@@ -282,10 +353,18 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleLogout = () => {
-    fetch('/api/auth/login', { method: 'DELETE' }).catch(() => {});
-    localStorage.removeItem('user');
-    router.push('/login');
+  const handleLogout = async () => {
+    try {
+      const { error: authError } = await supabase.auth.signOut();
+      if (authError) throw authError;
+      const response = await fetch('/api/auth/login', { method: 'DELETE' });
+      if (!response.ok) throw new Error('Unable to end your CampusNotes session.');
+      localStorage.removeItem('user');
+      router.push('/login');
+    } catch (error) {
+      console.error('Admin logout failed:', error);
+      showNotice(error instanceof Error ? error.message : 'Unable to log out. Please try again.', 'error');
+    }
   };
 
   if (!isAdmin) {
@@ -304,7 +383,7 @@ export default function AdminDashboardPage() {
     <div className="min-h-screen bg-white text-slate-800 font-sans flex flex-col justify-between">
       <div>
         {}
-        <SiteHeader>
+        <SiteHeader showLogoutButton={false}>
           <div className="flex items-center gap-3 text-xs font-semibold text-slate-700">
             <span className="hidden font-bold text-white sm:inline">{userEmail}</span>
             <button onClick={() => router.back()} title="Go Back" className="rounded border border-slate-200 bg-white p-2 transition hover:bg-orange-50"><ArrowLeft className="h-4 w-4" /></button>
@@ -329,13 +408,17 @@ export default function AdminDashboardPage() {
                 { name: 'Courses', icon: Layers },
                 { name: 'Modules', icon: FileText },
                 { name: 'MCQ Banks', icon: HelpCircle },
+                { name: 'Users & Roles', icon: Users },
               ].map((tab) => {
                 const Icon = tab.icon;
                 const isActive = activeTab === tab.name;
                 return (
                   <button
                     key={tab.name}
-                    onClick={() => setActiveTab(tab.name)}
+                    onClick={() => {
+                      setActiveTab(tab.name);
+                      if (tab.name === 'Users & Roles') void fetchUsers();
+                    }}
                     className={`w-full text-left px-4 py-2.5 rounded text-xs font-bold transition flex items-center gap-2.5 ${
                       isActive
                         ? 'bg-[#b85c38] text-white'
@@ -374,6 +457,46 @@ export default function AdminDashboardPage() {
             </main>
           )}
 
+          {activeTab === 'Users & Roles' && (
+            <main className="flex-1">
+              <h1 className="mb-2 text-3xl font-bold text-slate-900">Users &amp; Roles</h1>
+              <p className="mb-5 text-sm text-slate-600">Promote approved accounts to teacher so they can assign courses and manage requests.</p>
+              <div className="overflow-x-auto rounded-xl bg-white ring-1 ring-slate-200">
+                <table className="w-full text-left text-sm">
+                  <thead className="bg-[#b85c38] text-white">
+                    <tr><th className="p-3">Name</th><th className="p-3">Email</th><th className="p-3">Role</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {managedUsers.filter((user) => user.role !== 'ADMIN').map((user) => (
+                      <tr key={user.id}>
+                        <td className="p-3 font-semibold">{user.name}</td>
+                        <td className="p-3">{user.email}</td>
+                        <td className="p-3">
+                          <select
+                            aria-label={`Role for ${user.email}`}
+                            value={user.role}
+                            onChange={(event) => {
+                              if (event.target.value === 'STUDENT' || event.target.value === 'TEACHER') {
+                                void handleUserRoleChange(user.id, event.target.value);
+                              }
+                            }}
+                            className="rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
+                          >
+                            <option value="STUDENT">Student</option>
+                            <option value="TEACHER">Teacher</option>
+                          </select>
+                        </td>
+                      </tr>
+                    ))}
+                    {managedUsers.filter((user) => user.role !== 'ADMIN').length === 0 && (
+                      <tr><td colSpan={3} className="p-6 text-center text-slate-500">No student or teacher accounts found.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </main>
+          )}
+
           {}
           {activeTab === 'Courses' && (
             <main className="flex-1 flex flex-col lg:flex-row gap-6">
@@ -386,13 +509,14 @@ export default function AdminDashboardPage() {
                         <th className="p-3 border-r border-white/30 w-24">Code</th>
                         <th className="p-3 border-r border-white/30">Course Title</th>
                         <th className="p-3 border-r border-white/30">Category</th>
+                        <th className="p-3 border-r border-white/30">Enrollment</th>
                         <th className="p-3 text-center w-20">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {courses.length === 0 ? (
                         <tr>
-                          <td colSpan={4} className="p-6 text-center text-gray-400 font-medium">No courses added yet.</td>
+                          <td colSpan={5} className="p-6 text-center text-gray-400 font-medium">No courses added yet.</td>
                         </tr>
                       ) : (
                         courses.map((c) => (
@@ -400,6 +524,20 @@ export default function AdminDashboardPage() {
                             <td className="p-3 border-r border-slate-200 font-black text-orange-800">{c.code}</td>
                             <td className="p-3 border-r border-slate-200 font-bold">{c.title}</td>
                             <td className="p-3 border-r border-slate-200">{c.category || 'CS'}</td>
+                            <td className="p-3 border-r border-slate-200">
+                              <select
+                                aria-label={`Enrollment type for ${c.title}`}
+                                value={c.enrollment_type || 'self'}
+                                onChange={(event) => {
+                                  if (isEnrollmentType(event.target.value)) void handleEnrollmentTypeChange(c.id, event.target.value);
+                                }}
+                                className="rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-semibold"
+                              >
+                                <option value="self">Self enrollment</option>
+                                <option value="assigned">Teacher assigned</option>
+                                <option value="approval">Teacher approval</option>
+                              </select>
+                            </td>
                             <td className="p-3 text-center">
                               <button onClick={() => handleDeleteCourse(c.id)} className="text-red-600 hover:bg-red-50 p-1.5 rounded border border-red-200">
                                 <Trash2 className="w-4 h-4" />
@@ -458,6 +596,21 @@ export default function AdminDashboardPage() {
                       <option value="Cyber Security">Cyber Security</option>
                       <option value="Data Science">Data Science</option>
                       <option value="Human Resources">Human Resources</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 mb-1">Enrollment Type</label>
+                    <select
+                      value={courseEnrollmentType}
+                      onChange={(event) => {
+                        if (isEnrollmentType(event.target.value)) setCourseEnrollmentType(event.target.value);
+                      }}
+                      className="w-full border border-slate-300 rounded p-2.5 text-xs text-slate-800 focus:outline-none focus:border-orange-500 font-bold bg-white"
+                    >
+                      <option value="self">Self enrollment</option>
+                      <option value="assigned">Teacher assigned</option>
+                      <option value="approval">Teacher approval</option>
                     </select>
                   </div>
 
@@ -550,6 +703,7 @@ export default function AdminDashboardPage() {
                       placeholder="Write Markdown here: use tables, images, numbered steps, and code blocks..."
                       value={moduleContent}
                       onChange={(e) => setModuleContent(e.target.value)}
+                      required
                       className="w-full border border-slate-300 rounded p-2.5 text-xs text-slate-800 focus:outline-none focus:border-orange-500 font-mono"
                     />
                     <p className="mt-2 text-[10px] leading-relaxed text-gray-500">
@@ -633,7 +787,7 @@ export default function AdminDashboardPage() {
                       {mcqs.length === 0 ? (
                         <tr>
                           <td colSpan={4} className="p-8 text-center text-gray-400 font-medium">
-                            No MCQs found for this module. Click Click "+ Add MCQ" to create onequot;+ Add MCQClick "+ Add MCQ" to create onequot; to create one.
+                            No MCQs found for this module. Click &quot;+ Add MCQ&quot; to create one.
                           </td>
                         </tr>
                       ) : (
