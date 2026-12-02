@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createHash } from 'crypto';
+import { createHash, randomBytes, randomInt } from 'crypto';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { loadCourseAccess, moduleAccessFailure } from '@/lib/courseAccess';
 import {
@@ -19,6 +19,13 @@ export const maxDuration = 60;
 const WINDOW_MS = 60_000;
 const MAX_CALLS_PER_WINDOW = 12;
 const calls = new Map<string, number[]>();
+const SUMMARY_FOCUSES = [
+  'Explain the core concepts and distinctions, and show how they relate.',
+  'Emphasize processes, sequences, and why each stage matters.',
+  'Focus on comparisons, examples, and practical applications found in the notes.',
+  'Highlight cause-and-effect links, assumptions, and limitations described in the notes.',
+  'Explain how the module ideas fit together and guide decisions.',
+] as const;
 
 function isRateLimited(ip: string): boolean {
   const now = Date.now();
@@ -33,7 +40,7 @@ function isRateLimited(ip: string): boolean {
 }
 
 
-function textResponse(body: BodyInit, source: 'ai' | 'cache' | 'fallback', notice?: string) {
+function textResponse(body: BodyInit, source: 'ai' | 'fallback', notice?: string) {
   const headers: Record<string, string> = {
     'Content-Type': 'text/plain; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -65,7 +72,6 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
     const moduleId = typeof body?.moduleId === 'string' ? body.moduleId.trim() : '';
-    const regenerate = body?.regenerate === true;
 
     if (!moduleId) return NextResponse.json({ error: 'moduleId is required.' }, { status: 400 });
 
@@ -96,23 +102,6 @@ export async function POST(request: Request) {
     const contentHash = createHash('sha256').update(`${SUMMARY_VERSION}:${content}`).digest('hex');
 
     
-    if (!regenerate) {
-      try {
-        const { data: cached } = await supabaseAdmin
-          .from('ai_summaries')
-          .select('summary')
-          .eq('module_id', mod.id)
-          .eq('content_hash', contentHash)
-          .maybeSingle();
-        if (cached && typeof cached.summary === 'string' && isCompleteSummary(cached.summary)) {
-          return textResponse(cached.summary, 'cache');
-        }
-      } catch (cacheError) {
-        console.warn('Summary cache read skipped:', cacheError);
-      }
-    }
-
-    
     const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
     if (isRateLimited(ip)) {
       return fallbackResponse(mod.title, content, 'The AI service is busy. This automatic summary is shown instead.');
@@ -120,7 +109,13 @@ export async function POST(request: Request) {
 
     
     const { data: course } = await supabaseAdmin.from('courses').select('title').eq('id', mod.course_id).maybeSingle();
-    const generator = streamSummary({ courseTitle: course?.title, moduleTitle: mod.title, content });
+    const generator = streamSummary({
+      courseTitle: course?.title,
+      moduleTitle: mod.title,
+      content,
+      focus: SUMMARY_FOCUSES[randomInt(SUMMARY_FOCUSES.length)],
+      generationKey: randomBytes(8).toString('hex'),
+    });
 
     
     let first: IteratorResult<string>;
@@ -151,6 +146,8 @@ export async function POST(request: Request) {
           }
         } catch (streamError) {
           console.error('Summary stream interrupted:', streamError);
+          controller.error(streamError);
+          return;
         }
 
         
@@ -160,7 +157,7 @@ export async function POST(request: Request) {
               {
                 module_id: mod.id,
                 content_hash: contentHash,
-                summary: full.trim(),
+                summary_text: full.trim(),
                 key_takeaways: extractTakeaways(full).slice(0, 4),
               },
               { onConflict: 'module_id,content_hash' }

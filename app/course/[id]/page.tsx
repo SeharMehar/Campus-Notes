@@ -9,9 +9,7 @@ import {
   Sparkles,
   ChevronRight,
   CheckCircle,
-  Copy,
-  RefreshCw,
-  AlertTriangle,
+  LockKeyhole,
   Bookmark,
   Download,
   Clock,
@@ -21,14 +19,29 @@ import SiteFooter from '@/components/SiteFooter';
 import TutorChat from '@/components/TutorChat';
 import ModuleIllustration from '@/components/ModuleIllustration';
 import { track } from '@/lib/track';
-import { bump, getLastVisit, isBookmarked, markStudyDay, setLastVisit, toggleBookmark } from '@/lib/progress';
+import { getLastVisit, isBookmarked, markStudyDay, setLastVisit, toggleBookmark } from '@/lib/progress';
+import { PASSING_SCORE } from '@/lib/quizScoring';
 import Link from 'next/link';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
 function markdownUrlTransform(url: string) {
   if (/^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(url)) return url;
-  return defaultUrlTransform(url);
+
+  const mermaidUrl = url.match(/^(https?:\/\/mermaid\.ink\/img\/)([A-Za-z0-9_-]+={0,2})(.*)$/i);
+  if (!mermaidUrl || mermaidUrl[2].length % 4 === 1) return defaultUrlTransform(url);
+
+  const base64 = mermaidUrl[2].replace(/-/g, '+').replace(/_/g, '/');
+  const paddedBase64 = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=');
+  const bytes = Uint8Array.from(atob(paddedBase64), (character) => character.charCodeAt(0));
+  const source = new TextDecoder().decode(bytes);
+  const horizontalSource = source.replace(/^(\s*(?:flowchart|graph)\s+)(?:TD|TB)\b/im, '$1LR');
+
+  if (horizontalSource === source) return defaultUrlTransform(url);
+
+  const encoded = Array.from(new TextEncoder().encode(horizontalSource), (byte) => String.fromCharCode(byte)).join('');
+  const horizontalBase64 = btoa(encoded).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  return defaultUrlTransform(`${mermaidUrl[1]}${horizontalBase64}${mermaidUrl[3]}`);
 }
 
 interface Module {
@@ -61,17 +74,12 @@ export default function CourseModulesPage() {
   const [accessAllowed, setAccessAllowed] = useState(true);
   const [enrollmentStatus, setEnrollmentStatus] = useState('none');
   const [requiresLogin, setRequiresLogin] = useState(false);
+  const [canSkipQuizGates, setCanSkipQuizGates] = useState(false);
 
   const [completedModules, setCompletedModules] = useState<string[]>([]);
 
-  const [summaries, setSummaries] = useState<
-    Record<string, { summary: string; source: string; notice?: string }>
-  >({});
-  const [copied, setCopied] = useState(false);
-  const [bookmarked, setBookmarked] = useState(false);
+  const [bookmarkState, setBookmarkState] = useState<{ moduleId: string; value: boolean } | null>(null);
 
-  const [summaryErrors, setSummaryErrors] = useState<Record<string, string>>({});
-  const [summaryLoadingId, setSummaryLoadingId] = useState<string | null>(null);
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState('');
 
@@ -97,6 +105,7 @@ export default function CourseModulesPage() {
         const modulesData = (result.modules || []) as Module[];
         const authenticated = result.authenticated === true;
         const hasCourseAccess = result.hasCourseAccess === true;
+        const skipQuizGates = result.canSkipQuizGates === true;
         const nextEnrollmentStatus = typeof result.enrollmentStatus === 'string' ? result.enrollmentStatus : 'none';
 
         if (!cancelled) {
@@ -105,6 +114,7 @@ export default function CourseModulesPage() {
           setAccessAllowed(hasCourseAccess);
           setEnrollmentStatus(nextEnrollmentStatus);
           setRequiresLogin(!authenticated);
+          setCanSkipQuizGates(skipQuizGates);
           
           const wanted = new URLSearchParams(window.location.search).get('module');
           const last = getLastVisit();
@@ -117,7 +127,7 @@ export default function CourseModulesPage() {
               ? 'Sign in to continue to the next module.'
               : target.lockReason === 'enrollment'
                 ? 'Request or receive enrollment before opening this module.'
-                : 'Pass every previous module quiz with at least 80% to unlock this module.');
+                : `Pass every previous module quiz with at least ${PASSING_SCORE}% to unlock this module.`);
           } else if (!hasCourseAccess) {
             setFetchError(!authenticated
               ? 'You can preview the first module. Sign in to continue learning.'
@@ -186,14 +196,19 @@ export default function CourseModulesPage() {
     track('module_view', { courseId, moduleId: activeModule.id });
     markStudyDay();
     setLastVisit({ courseId, moduleId: String(activeModule.id), title: activeModule.title, courseTitle: course?.title });
-    setBookmarked(isBookmarked(String(activeModule.id)));
-  }, [activeModule?.id]); 
+  }, [activeModule, course?.title, courseId]);
+
+  const bookmarked = activeModule
+    ? bookmarkState?.moduleId === String(activeModule.id)
+      ? bookmarkState.value
+      : isBookmarked(String(activeModule.id))
+    : false;
 
   const handleToggleBookmark = () => {
     if (!activeModule) return;
-    setBookmarked(
-      toggleBookmark({ moduleId: String(activeModule.id), courseId, title: activeModule.title, courseTitle: course?.title })
-    );
+    const moduleId = String(activeModule.id);
+    const value = toggleBookmark({ moduleId, courseId, title: activeModule.title, courseTitle: course?.title });
+    setBookmarkState({ moduleId, value });
   };
 
   const handleTakeQuiz = () => {
@@ -203,6 +218,13 @@ export default function CourseModulesPage() {
       return;
     }
     router.push(`/quiz/${activeModule.id}`);
+  };
+
+  const handleOpenSummary = () => {
+    if (!activeModule) return;
+    const requestKey = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const query = new URLSearchParams({ courseId, request: requestKey });
+    router.push(`/summary/${encodeURIComponent(activeModule.id)}?${query.toString()}`);
   };
 
   const handleEnrollmentRequest = async () => {
@@ -221,71 +243,6 @@ export default function CourseModulesPage() {
     } else {
       setFetchError(data.error || 'Unable to request enrollment.');
     }
-  };
-
-  const handleGenerateSummary = async () => {
-    if (!activeModule || summaryLoadingId) return;
-
-    const moduleId = activeModule.id;
-    const regenerate = !!summaries[moduleId];
-
-    setSummaryLoadingId(moduleId);
-    setSummaryErrors((prev) => ({ ...prev, [moduleId]: '' }));
-    setSummaries((prev) => ({ ...prev, [moduleId]: { summary: '', source: 'ai' } }));
-
-    try {
-      const res = await fetch('/api/summarize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ moduleId, regenerate }),
-      });
-
-      if (!res.ok || !res.body) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data?.error || 'Summary unavailable. Please try again.');
-      }
-
-      const source = res.headers.get('X-Summary-Source') || 'ai';
-      const notice = res.headers.get('X-Summary-Notice') || undefined;
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let text = '';
-
-      
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        text += decoder.decode(value, { stream: true });
-        setSummaries((prev) => ({ ...prev, [moduleId]: { summary: text, source, notice } }));
-      }
-
-      if (!text.trim()) throw new Error('Summary unavailable. Please try again.');
-      if (source !== 'fallback') {
-        track('summary_generated', { courseId, moduleId, meta: { source } });
-        bump('summaries');
-      }
-    } catch (err) {
-      setSummaries((prev) => {
-        const next = { ...prev };
-        if (!next[moduleId]?.summary) delete next[moduleId];
-        return next;
-      });
-      setSummaryErrors((prev) => ({
-        ...prev,
-        [moduleId]: err instanceof Error ? err.message : 'Summary unavailable. Please try again.',
-      }));
-    } finally {
-      setSummaryLoadingId(null);
-    }
-  };
-
-  const handleCopySummary = async () => {
-    if (!activeModule) return;
-    try {
-      await navigator.clipboard.writeText(summaries[activeModule.id]?.summary || '');
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {}
   };
 
   if (loading) {
@@ -307,19 +264,15 @@ export default function CourseModulesPage() {
       ? (completedModules.length / modules.length) * 100
       : 0;
 
-  const currentSummary = activeModule
-    ? summaries[activeModule.id]
-    : undefined;
-
-  const currentSummaryError = activeModule
-    ? summaryErrors[activeModule.id]
-    : '';
-
   const idx = activeModule ? modules.findIndex((m) => m.id === activeModule.id) : -1;
   const prevMod = idx > 0 ? modules[idx - 1] : null;
   const nextMod = idx >= 0 && idx < modules.length - 1 ? modules[idx + 1] : null;
-  const nextLocked = !!nextMod && (!nextMod.unlocked || !activeModule || !completedModules.includes(activeModule.id));
-  const wordCount = (activeModule?.content || '').trim().split(/\s+/).filter(Boolean).length;
+  const nextLocked = !!nextMod && (
+    !nextMod.unlocked ||
+    (!canSkipQuizGates && (!activeModule || !completedModules.includes(activeModule.id)))
+  );
+  const moduleContent = activeModule?.content?.replace(/<!--[\s\S]*?-->/g, '') || '';
+  const wordCount = moduleContent.trim().split(/\s+/).filter(Boolean).length;
   const readingMinutes = Math.max(1, Math.round(wordCount / 200));
   const goTo = (m: Module) => {
     if (!m.unlocked) {
@@ -327,12 +280,12 @@ export default function CourseModulesPage() {
         ? 'Sign in to continue to the next module.'
         : m.lockReason === 'enrollment'
           ? 'Enrollment is required before accessing this module.'
-          : 'Pass every previous module quiz with at least 80% before opening this module.');
+          : `Pass every previous module quiz with at least ${PASSING_SCORE}% before opening this module.`);
       return;
     }
     const moduleIndex = modules.findIndex((item) => item.id === m.id);
     const previousModule = moduleIndex > 0 ? modules[moduleIndex - 1] : null;
-    if (previousModule && !completedModules.includes(previousModule.id)) {
+    if (!canSkipQuizGates && previousModule && !completedModules.includes(previousModule.id)) {
       setFetchError(`Pass the previous module quiz (${cleanTitle(previousModule.title)}) before opening this module.`);
       return;
     }
@@ -342,6 +295,11 @@ export default function CourseModulesPage() {
   };
   const handleSaveAsPdf = async () => {
     if (!activeModule || pdfLoading) return;
+    if (requiresLogin) {
+      setPdfError('Sign in to download these module notes as a PDF.');
+      return;
+    }
+
     const source = document.querySelector<HTMLElement>('.course-content');
     if (!source || !source.textContent?.trim()) {
       setPdfError('The module content could not be found. Please reload and try again.');
@@ -476,9 +434,6 @@ export default function CourseModulesPage() {
     }
   };
 
-  const isSummaryLoading =
-    !!activeModule && summaryLoadingId === activeModule.id;
-
   return (
     <div className="course-reader relative flex min-h-screen flex-col bg-[#fbf8f3] font-sans">
       <SiteHeader>
@@ -530,7 +485,9 @@ export default function CourseModulesPage() {
                   {isCompleted
                     ? <CheckCircle className={`mt-0.5 h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-[#cf7958]'}`} />
                     : isLocked
-                      ? <span className="mt-0.5 shrink-0 text-[10px] font-bold uppercase text-slate-400">{mod.lockReason === 'login' ? 'Sign in' : mod.lockReason === 'enrollment' ? 'Enroll' : 'Quiz'}</span>
+                      ? mod.lockReason === 'login'
+                        ? <span className="mt-0.5 shrink-0 text-slate-400" title="Sign in required"><LockKeyhole className="h-3.5 w-3.5" /><span className="sr-only">Sign in required</span></span>
+                        : <span className="mt-0.5 shrink-0 text-[10px] font-bold uppercase text-slate-400">{mod.lockReason === 'enrollment' ? 'Enroll' : 'Quiz'}</span>
                       : null}
                 </button>
               );
@@ -603,9 +560,13 @@ export default function CourseModulesPage() {
               {isCurrentModuleCompleted && <span className="ml-1 inline-flex items-center gap-1 font-semibold text-[#b85c38]"><CheckCircle className="h-3.5 w-3.5" /> Completed</span>}
             </p>
             <div className="no-print mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-              <button onClick={handleGenerateSummary} disabled={summaryLoadingId !== null || !activeModule} className="inline-flex items-center gap-2 rounded-full bg-[#b85c38] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#88432c] disabled:opacity-50">
-                <Sparkles className="h-4 w-4" />
-                {isSummaryLoading ? 'Generating summary…' : currentSummary ? 'Regenerate summary' : 'AI summary'}
+              <button
+                type="button"
+                onClick={handleOpenSummary}
+                disabled={!activeModule}
+                className="inline-flex items-center gap-2 rounded-full bg-[#b85c38] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#88432c] disabled:pointer-events-none disabled:opacity-50"
+              >
+                <Sparkles className="h-4 w-4" /> AI summary
               </button>
               <button onClick={handleToggleBookmark} className={`inline-flex items-center gap-2 rounded-full border px-4 py-2.5 text-xs font-bold transition ${bookmarked ? 'border-[#f2dac7] bg-[#fcf1e8] text-[#a45232]' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`} aria-pressed={bookmarked}>
                 <Bookmark className="h-3.5 w-3.5" fill={bookmarked ? 'currentColor' : 'none'} /> {bookmarked ? 'Saved' : 'Save module'}
@@ -614,65 +575,17 @@ export default function CourseModulesPage() {
                 <Download className="h-3.5 w-3.5" /> {pdfLoading ? 'Preparing PDF…' : 'Download PDF'}
               </button>
             </div>
-            {pdfError && <p className="no-print mt-2 text-xs font-semibold text-red-700" role="alert">{pdfError}</p>}
+            {pdfError && (
+              <p className="no-print mt-2 text-xs font-semibold text-red-700" role="alert">
+                {pdfError} {requiresLogin && <Link href="/login" className="underline">Sign in</Link>}
+              </p>
+            )}
           </div>
 
-            {(isSummaryLoading || currentSummary || currentSummaryError) && (
-              <div className="print-exclude mt-5 overflow-hidden rounded-3xl border border-orange-900/10 bg-[#fcf1e8]">
-                <div className="flex items-center justify-between gap-3 border-b border-orange-900/10 px-5 py-3.5 sm:px-6">
-                  <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#b85c38] text-white"><Sparkles className="h-4 w-4" /></span>
-                    AI Summary
-                  </h2>
-                  {currentSummary?.summary && !isSummaryLoading && (
-                    <button onClick={handleCopySummary} className="flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-2 text-[11px] font-bold text-slate-600 transition hover:text-[#a45232]">
-                      <Copy className="h-3.5 w-3.5" /> {copied ? 'Copied!' : 'Copy'}
-                    </button>
-                  )}
-                </div>
-
-                <div className="px-5 py-5 sm:px-6">
-                  {isSummaryLoading && !currentSummary?.summary && (
-                    <div className="space-y-2.5 animate-pulse">
-                      <div className="h-3 w-full rounded bg-orange-100" />
-                      <div className="h-3 w-11/12 rounded bg-orange-100" />
-                      <div className="h-3 w-9/12 rounded bg-orange-100" />
-                      <p className="pt-2 text-xs font-semibold text-orange-700">Reading this module and writing your summary...</p>
-                    </div>
-                  )}
-
-                  {currentSummaryError && (
-                    <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-700">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> {currentSummaryError}
-                    </div>
-                  )}
-
-                  {currentSummary?.source === 'fallback' && !isSummaryLoading && (
-                    <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-800">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-                      <span>{currentSummary.notice || <>The AI service did not respond, so this is a quick automatic summary. Press <b>Regenerate</b> to try the full AI summary again.</>}</span>
-                    </div>
-                  )}
-
-                  {currentSummary?.summary && (
-                    <div className={`prose-ai text-[14px] text-slate-700 ${isSummaryLoading ? 'cursor-blink' : ''}`}>
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{currentSummary.summary}</ReactMarkdown>
-                    </div>
-                  )}
-
-                  {currentSummary?.summary && !isSummaryLoading && (
-                    <button onClick={handleGenerateSummary} className="mt-4 flex items-center gap-1.5 text-xs font-bold text-orange-700 hover:text-orange-900">
-                      <RefreshCw className="h-3.5 w-3.5" /> Regenerate
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-
             <article className="course-content mt-5 min-h-[360px] rounded-3xl border border-slate-200/80 bg-white px-5 py-6 text-[15px] leading-7 text-slate-800 shadow-sm shadow-slate-900/[0.025] sm:px-9 sm:py-8">
-              {activeModule?.content?.trim() ? (
+              {moduleContent.trim() ? (
                 <>
-                <ModuleIllustration title={cleanTitle(activeModule.title)} courseTitle={course?.title} />
+                <ModuleIllustration title={cleanTitle(activeModule?.title || '')} courseTitle={course?.title} />
                 <ReactMarkdown
                   remarkPlugins={[remarkGfm]}
                   urlTransform={markdownUrlTransform}
@@ -788,7 +701,7 @@ export default function CourseModulesPage() {
                     ),
                   }}
                 >
-                  {activeModule.content}
+                  {moduleContent}
                 </ReactMarkdown>
                 </>
               ) : (
@@ -806,7 +719,7 @@ export default function CourseModulesPage() {
             </button>
             <div className="flex flex-wrap justify-center gap-2">
               <button onClick={handleTakeQuiz} disabled={!activeModule} className="inline-flex items-center gap-2 rounded-full bg-[#b85c38] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#88432c] disabled:cursor-not-allowed disabled:opacity-50">
-                {requiresLogin ? 'Sign in for quiz' : isCurrentModuleCompleted ? 'Retake quiz' : 'Take required quiz'}
+                {canSkipQuizGates ? 'Practice quiz' : requiresLogin ? 'Sign in for quiz' : isCurrentModuleCompleted ? 'Retake quiz' : 'Take required quiz'}
               </button>
               <button onClick={() => router.push(`/flashcards/${activeModule?.id ?? courseId}`)} disabled={!activeModule} className="inline-flex items-center gap-2 rounded-full border border-slate-200 px-4 py-2.5 text-xs font-bold text-slate-600 transition hover:border-orange-800/30 hover:text-[#a45232] disabled:opacity-50">
                 <Sparkles className="h-4 w-4" /> Flashcards

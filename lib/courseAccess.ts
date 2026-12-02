@@ -1,5 +1,6 @@
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getSessionFromRequest } from '@/lib/session';
+import { PASSING_SCORE } from '@/lib/quizScoring';
 
 type LockReason = 'login' | 'enrollment' | 'quiz' | null;
 
@@ -33,14 +34,18 @@ export async function loadCourseAccess(request: Request, courseId: string) {
   let passedModuleIds = new Set<string>();
 
   if (session) {
-    const { data: user, error: userError } = await supabaseAdmin
-      .from('users')
-      .select('id,role')
-      .eq('email', session.email.toLowerCase())
-      .maybeSingle();
-    if (userError) throw new Error(`Unable to verify student account: ${userError.message}`);
+    let user: { id: string; role: string } | null = null;
+    if (session.role !== 'ADMIN') {
+      const { data, error: userError } = await supabaseAdmin
+        .from('users')
+        .select('id,role')
+        .eq('email', session.email.toLowerCase())
+        .maybeSingle();
+      if (userError) throw new Error(`Unable to verify student account: ${userError.message}`);
+      user = data;
+    }
 
-    if (user?.role === 'ADMIN' || user?.role === 'TEACHER') {
+    if (session.role === 'ADMIN' || user?.role === 'ADMIN' || user?.role === 'TEACHER') {
       hasCourseAccess = true;
       canSkipQuizGates = true;
       enrollmentStatus = 'active';
@@ -102,6 +107,7 @@ export async function loadCourseAccess(request: Request, courseId: string) {
     authenticated: Boolean(session),
     hasCourseAccess,
     enrollmentStatus,
+    canSkipQuizGates,
   };
 }
 
@@ -112,5 +118,5 @@ export function moduleAccessFailure(courseModule: AccessibleModule) {
   if (courseModule.lockReason === 'enrollment') {
     return { status: 403, error: 'Enrollment is required to access this module.' };
   }
-  return { status: 403, error: 'Pass every previous module quiz with at least 80% to unlock this module.' };
+  return { status: 403, error: `Pass every previous module quiz with at least ${PASSING_SCORE}% to unlock this module.` };
 }

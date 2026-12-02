@@ -34,9 +34,9 @@ Week 3 deliverable. It builds on the Week 2 Software Requirements Specification 
 
 This document describes the high-level architecture of CampusNotes. It shows how the system is divided into a client, an API server and a database (three tiers), how data moves through the system (Data Flow Diagrams), where the system boundary lies, and which cloud services will host it and why they were chosen.
 
-All decisions here are made to satisfy the functional requirements (FR-01 to FR-12) and the quantified non-functional requirements (NFR-01 to NFR-13) of the Week 2 SRS.
+This document records the intended architecture and compares it with the current implementation. The SRS targets remain goals, but the differences called out in Section 6—especially student data handling and summary response time—must be resolved before claiming full compliance.
 
-**Design assumption.** CampusNotes has no student accounts (FR-04, NFR-06). Therefore the student's reading progress and quiz results are kept in the browser's local storage on the student's own device. Courses, modules, MCQs, cached AI summaries and admin accounts are stored in the cloud database. If server-side progress analytics are needed later, a progress table keyed by an anonymous session ID can be added without changing the three tiers.
+**Implementation note.** The current application has student accounts. Student profiles, enrollments, quiz attempts and passed-module progress are stored in the database; browser local storage keeps device-specific items such as bookmarks, last-visited modules, study days and a local quiz-history copy. Course and module content, MCQs and cached AI summaries are also stored in the database. This differs from the original SRS assumption of anonymous students and should be reconciled with the approved privacy requirements.
 
 ---
 
@@ -51,7 +51,7 @@ The system boundary separates what the project team builds and controls (inside)
 | Web client: the Next.js / React user interface sent to the browser     | Student (human user)                                                 |
 | Admin Panel (`/admin`)                                                 | System Administrator (human user)                                    |
 | API server: Next.js server routes running on Node.js                   | AI Summarization Service (third-party API)                           |
-| Database: courses, modules, MCQ bank, AI summaries, admin accounts     | The user's device and browser runtime                                |
+| Database: courses, modules, MCQs, AI summaries, student profiles, enrollments, progress and quiz attempts | The user's device and browser runtime |
 | Course content and MCQ banks loaded by the administrator               | Cloud provider platform services (hosting, CDN, managed database)    |
 
 ## **2.2 Interfaces that Cross the Boundary**
@@ -66,7 +66,7 @@ The system boundary separates what the project team builds and controls (inside)
 
 # **3. Three-Tier Architecture**
 
-CampusNotes uses a three-tier architecture. Each tier has one job and talks only to the tier next to it. The browser never connects to the database directly.
+CampusNotes uses a three-tier architecture. Most application data access and all privileged database and AI operations go through the API server. The browser uses the public Supabase client for permitted catalog reads and authentication; database row-level security must restrict those direct client operations.
 
 ![Figure 1: Three-Tier Architecture Diagram][img1]
 
@@ -76,14 +76,14 @@ CampusNotes uses a three-tier architecture. Each tier has one job and talks only
 
 | Tier                 | Responsibility                                                                                                             | Technology                                       |
 |----------------------|----------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------|
-| Tier 1: Client       | Shows the course catalog, module reader, AI summary drawer, quiz screens and admin panel. Gives instant green / red quiz feedback. Keeps progress and quiz attempts in local storage. | Next.js (App Router), React 18, TypeScript, Tailwind CSS |
-| Tier 2: API Server   | Serves pages and JSON APIs. Validates and sanitizes all input. Calls the AI service. Scores quizzes. Authenticates the administrator. | Next.js server routes on Node.js                 |
-| Tier 3: Database     | Stores courses, modules, MCQ bank, cached AI summaries and admin accounts. Keeps quiz questions separated by subject.        | Managed relational database (PostgreSQL)         |
+| Tier 1: Client       | Shows the course catalog, module reader, AI summary drawer, quiz screens and admin panel. Keeps bookmarks, last visits and study-day data locally; submits quiz answers to the API. | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS |
+| Tier 2: API Server   | Serves JSON APIs, enforces course access, calls the AI service, scores and records quizzes, manages progress, and authenticates users. | Next.js server routes on Node.js                 |
+| Tier 3: Database     | Stores courses, modules, MCQs, cached AI summaries, student profiles, enrollments, progress and quiz attempts.        | Supabase-managed PostgreSQL         |
 
 ## **3.2 Why Three Tiers**
 
 - **Separation of concerns.** The interface, the logic and the data can change independently.
-- **Security.** Only the API server can reach the database and the AI key, so the browser cannot expose them (supports NFR-05, NFR-07, NFR-08).
+- **Security.** The AI key and privileged database credentials stay server-side. Browser database access uses only the public key and must be restricted by row-level security (supports NFR-05, NFR-07, NFR-08).
 - **Scalability.** The API server can scale out for exam-time traffic without touching the database design (supports NFR-04).
 - **Fault isolation.** If the AI service fails, tiers 1 to 3 still serve notes and quizzes (supports NFR-11).
 
@@ -121,9 +121,9 @@ Level 1 splits the single process of Level 0 into five processes and shows the s
 | ID  | Process                      | What it does                                                                                              | Reads / writes        | Use case (SRS)        |
 |-----|------------------------------|-----------------------------------------------------------------------------------------------------------|-----------------------|-----------------------|
 | 1.0 | Browse and Search Courses    | Returns the course catalog and applies the student's search text and category filter                      | Reads D1              | UC-01, UC-02, UC-03, UC-04 |
-| 2.0 | Read Modules and Track Progress | Returns module notes, records completed modules and the last visited module                            | Reads D1; reads and writes D5 | UC-05, UC-06  |
-| 3.0 | Generate AI Summary          | Takes the active module text, asks the AI service for a summary and 4 takeaways, caches the result, shows a fallback notice if the service takes 2.5 s or more | Reads and writes D3   | UC-07                 |
-| 4.0 | Conduct Quiz                 | Loads the MCQs of one subject, validates each answer instantly, returns the explanation and the final score | Reads D2; writes D6   | UC-08, UC-09          |
+| 2.0 | Read Modules and Track Progress | Returns module notes, records completed modules and quiz-gated access; keeps last-visited module in the browser | Reads D1; reads and writes D5 | UC-05, UC-06  |
+| 3.0 | Generate AI Summary          | Sends text-only module notes to the AI service, streams a summary, caches complete results, and returns an extractive fallback if the service fails | Reads and writes D3   | UC-07                 |
+| 4.0 | Conduct Quiz                 | Loads one module's MCQs, validates submitted answers, records the attempt and returns explanations and the final score | Reads D2; writes D6   | UC-08, UC-09          |
 | 5.0 | Manage Content (Admin)       | Checks admin credentials, then adds, edits and removes courses, modules and MCQs                          | Reads D4; writes D1, D2 | UC-10, UC-11, UC-12 |
 
 ### **Data Stores**
@@ -133,9 +133,9 @@ Level 1 splits the single process of Level 0 into five processes and shows the s
 | D1 | Courses and Modules | Course code, title, category; module title, order and content (drawn twice in Figure 2 so that no line crosses the diagram) | Cloud database                        |
 | D2 | MCQ Bank           | Questions, 4 options, correct option, explanation, subject         | Cloud database                        |
 | D3 | AI Summaries       | Summary text, 4 key takeaways, saved date, linked module           | Cloud database                        |
-| D4 | Admin Accounts     | Admin identity and salted password hash                            | Cloud database                        |
-| D5 | Progress           | Completed modules, last visited module                             | Browser local storage (student device) |
-| D6 | Quiz Results       | Score, correct and incorrect counts, attempt date                  | Browser local storage (student device) |
+| D4 | Accounts and Authentication | Student profiles and password hashes; administrator credentials are configured server-side | Cloud database and server environment |
+| D5 | Progress           | Passed/completed modules in `student_progress`; last visit and study-day data on the device | Cloud database and browser local storage |
+| D6 | Quiz Attempts      | Score, answers, pass status and attempt date; a local history copy supports the device dashboard | Cloud database and browser local storage |
 
 ### **Level 1 Data Flows**
 
@@ -157,7 +157,7 @@ Level 1 splits the single process of Level 0 into five processes and shows the s
 | 14   | AI Service | 3.0    | Summary and 4 key takeaways                       |
 | 15   | 3.0      | D3       | Save summary (and read cached summary back)       |
 | 16   | D2       | 4.0      | MCQs, answers, explanations                       |
-| 17   | 4.0      | D6       | Quiz result                                       |
+| 17   | 4.0      | D6       | Save quiz attempt and update passed-module progress |
 | 18   | Administrator | 5.0 | Login credentials, course / module / MCQ data    |
 | 19   | 5.0      | Administrator | Login result, management status             |
 | 20   | D4       | 5.0      | Credential check                                  |
@@ -184,12 +184,12 @@ The topology in Figure 3 shows where each part of CampusNotes runs and how traff
 
 | Layer                   | Choice                                                             | Justification                                                                                                              | Supports      |
 |-------------------------|--------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------------|---------------|
-| Frontend framework      | Next.js (App Router), React 18, TypeScript, Tailwind CSS           | One codebase for pages and APIs. Pages can be pre-rendered so first paint does not wait for a server. Tailwind gives responsive layouts from 320 px to 2560 px. | NFR-01, NFR-12 |
+| Frontend framework      | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4       | One codebase for pages and APIs. Pages can be pre-rendered so first paint does not wait for a server. Tailwind gives responsive layouts from 320 px to 2560 px. | NFR-01, NFR-12 |
 | Hosting                 | Serverless application platform built for Next.js (for example Vercel) | No servers to manage. Deploys straight from Git. Scales automatically when many students revise before exams. Managed HTTPS certificates. | NFR-04, NFR-05, NFR-09 |
 | CDN and edge            | Provider's built-in CDN and edge network                           | Serves static files close to the user, which lowers load time on mobile networks and campus Wi-Fi.                          | NFR-01        |
-| Database                | Managed PostgreSQL (for example Neon or Supabase)                  | The data model is relational (courses, modules, quizzes, MCQs with foreign keys). PostgreSQL gives strong integrity and JSON columns for MCQ options and takeaways. A managed service gives backups and patching without extra effort. | NFR-09, NFR-10 |
-| AI summarization        | Third-party language-model API, called only from the server        | Produces good summaries without training a model. The server holds the key and applies a 2.5 s timeout, so a slow response never blocks reading or quizzes. | NFR-03, NFR-11 |
-| Secrets management      | Platform environment variables                                     | Keeps the AI key and database URL out of the source code and out of the browser.                                            | NFR-07, NFR-08 |
+| Database                | Supabase-managed PostgreSQL                                        | The data model is relational (courses, modules, quizzes, MCQs and student records). PostgreSQL supports foreign keys and JSON columns for MCQ options and quiz answers. | NFR-09, NFR-10 |
+| AI summarization        | Gemini or Anthropic API, called from the server                    | The server holds the provider key, streams summaries, caches complete results by module content, and returns a fallback on provider failure. The current implementation does not guarantee a 2.5 s response. | NFR-03, NFR-11 |
+| Secrets management      | Platform environment variables                                     | Keeps AI and privileged database keys out of source control and the browser; the public Supabase URL and anon key are client configuration, not secrets. | NFR-07, NFR-08 |
 | Source control and CI/CD | GitHub with automatic build and deploy                            | Every change is tested and deployed the same way. Preview deployments let the supervisor see work before release.          | Maintainability |
 | Monitoring              | Uptime monitor with alerts, plus platform logs                     | Measures the 99.5% availability target and the latency targets with real data.                                             | NFR-09, NFR-01, NFR-03 |
 
@@ -210,7 +210,7 @@ Before the final choice, the team shall confirm each provider's current free-tie
 |-----------------------------------------------------------|------------------------------------------------------------------------------------------------------|
 | Cold starts of serverless functions slow the first page   | Pre-render course and module pages and serve them from the CDN so FCP stays at 1.2 s or less         |
 | Many short-lived functions exhaust database connections   | Use connection pooling or a serverless database driver                                               |
-| AI service is slow, down or costly                        | 2.5 s timeout with a fallback notice, plus caching of summaries in D3 so each module is summarized once |
+| AI service is slow, down or costly                        | Bounded provider timeouts, an extractive fallback notice, and content-versioned summary caching in D3 |
 | Free-tier limits reached during exams                     | Watch usage in monitoring and be ready to move to a paid tier                                        |
 | Vendor lock-in                                            | Use standard Next.js and standard PostgreSQL so the system can move to another host                  |
 
@@ -222,12 +222,12 @@ Before the final choice, the team shall confirm each provider's current free-tie
 |---------------------------------------------------------|--------------------------------------------------------------------------------------------------|
 | NFR-01: FCP of 1.2 s or less                            | Pre-rendered pages, CDN edge caching                                                             |
 | NFR-02: UI interaction within 150 ms                    | Filtering and quiz validation run in the browser (Tier 1)                                        |
-| NFR-03: AI summary within 2.5 s                         | Server-side AI call with 2.5 s timeout, cached summaries (D3)                                    |
+| NFR-03: AI summary within 2.5 s                         | Target not guaranteed by the current implementation; provider timeouts, fallback and caching reduce impact (D3) |
 | NFR-04: 200 simultaneous students                       | Serverless auto-scaling, pooled database connections                                             |
 | NFR-05: 100% HTTPS with TLS 1.3                         | TLS terminated at the edge with managed certificates                                             |
-| NFR-06: zero PII from students                          | No student accounts; progress and results stay in local storage (D5, D6)                         |
+| NFR-06: zero PII from students                          | Not met by the current implementation: student profiles, enrollments, progress and quiz attempts are stored server-side (D4-D6). Review the SRS/privacy requirement or redesign before release. |
 | NFR-07: sanitized input, 0 XSS / injection findings     | Validation and sanitization layer in the API server                                              |
-| NFR-08: hashed admin passwords, 30-minute session       | Admin API and Auth with salted hashes (D4) and session timeout                                   |
+| NFR-08: hashed admin passwords, 30-minute session       | Current behavior differs: database user passwords use hashes, administrator credentials may be configured in server environment variables, and the signed session cookie lasts 8 hours (D4). |
 | NFR-09: 99.5% availability                              | Managed hosting and database, automated backups, uptime monitoring                               |
 | NFR-10: 0% cross-subject quiz questions                 | MCQ bank (D2) queried by subject and quiz ID only                                                |
 | NFR-11: graceful degradation when AI fails              | AI call isolated in process 3.0 with timeout and fallback notice                                 |
@@ -237,7 +237,7 @@ Before the final choice, the team shall confirm each provider's current free-tie
 
 # **7. Conclusion**
 
-CampusNotes is organized as a client, an API server and a database. The Level 0 DFD shows its boundary with three external parties: students, the administrator and the AI service. The Level 1 DFD breaks the system into five processes and six data stores, and balances with Level 0. The proposed cloud stack, a Next.js serverless platform with a CDN, managed PostgreSQL, a server-side AI call, CI/CD and uptime monitoring, was chosen because it meets the performance, security and availability targets of the SRS with very little server administration. The editable draw.io source of each diagram is supplied as a separate file.
+CampusNotes is organized as a client, an API server and a database. The Level 0 DFD shows its boundary with students, the administrator and the AI service. The Level 1 DFD breaks the system into five processes and six data stores. The implementation uses Next.js, Supabase PostgreSQL and server-side AI calls, with some device-specific progress kept in local storage. The privacy and response-time targets noted above still need to be reconciled with the current implementation and approved SRS.
 
 <!-- Embedded images (do not edit) -->
 

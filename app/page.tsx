@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { supabase } from '@/lib/supabase';
 import Link from 'next/link';
 import {
   ArrowRight,
@@ -141,24 +140,20 @@ export default function CampusNotesHome() {
         setLoadError('');
 
         try {
-          const { data, error } = await supabase
-            .from('courses')
-            .select('*')
-            .order('created_at', { ascending: false });
-
-          if (error) throw error;
-
-          const { data: modules, error: modulesError } = await supabase
-            .from('modules')
-            .select('course_id');
-
-          if (modulesError) throw modulesError;
+          const response = await fetch('/api/course-catalog', { cache: 'no-store' });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || 'Unable to load the course catalog.');
 
           const counts: Record<string, number> = {};
-          modules?.forEach((module: { course_id: string }) => {
-            counts[module.course_id] = (counts[module.course_id] || 0) + 1;
+          (result.modules || []).forEach((module: { course_id: string | number }) => {
+            const courseId = String(module.course_id);
+            counts[courseId] = (counts[courseId] || 0) + 1;
           });
-          setCourses(data || []);
+          setCourses((result.courses || []).map((course: Course) => ({
+            ...course,
+            id: String(course.id),
+            module_count: counts[String(course.id)] || 0,
+          })));
           setModuleCounts(counts);
         } catch (error) {
           console.error('Unable to load the course catalogue:', error);
@@ -548,7 +543,7 @@ export default function CampusNotesHome() {
               {[
                 ['01', 'Choose a course', 'Find a subject that fits what you’re learning.'],
                 ['02', 'Preview the first module', 'Read the opening lesson of every course as a guest.'],
-                ['03', 'Sign in and learn', 'Unlock the next lesson, then pass its quiz with at least 80%.'],
+                ['03', 'Sign in and learn', 'Unlock the next lesson, then pass its quiz with at least 75%.'],
                 ['04', 'Keep moving forward', 'Each passed quiz unlocks the next module and saves your progress.'],
               ].map(([number, title, description]) => (
                 <article key={number} className="rounded-2xl border border-white/10 bg-white/[0.055] p-5">
@@ -569,11 +564,11 @@ export default function CampusNotesHome() {
             </div>
             <div className="divide-y divide-slate-200 rounded-3xl border border-slate-200 bg-white px-5 sm:px-7">
               {[
-                ['Do I need an account?', 'You can read the first module of each course as a guest. Sign in to unlock later modules, take quizzes, and save your learning progress.'],
-                ['How do I unlock the next module?', 'Sign in and pass the current module quiz with at least 80%. Every earlier module quiz must be passed before the next module opens.'],
+                ['Do I need an account?', 'You can read the first module of each course as a guest. Sign in to unlock later modules, take quizzes, download notes, and save your learning progress.'],
+                ['How do I unlock the next module?', 'Sign in and pass the current module quiz with at least 75%. Every earlier module quiz must be passed before the next module opens.'],
                 ['How do I log out?', 'Choose Log out in the site header or dashboard. You can sign back in whenever you are ready.'],
                 ['What does the AI tutor use to answer?', 'The tutor uses the notes for the module you are studying to keep answers connected to your course material.'],
-                ['Can I use notes offline?', 'You can print a module or save it as a PDF using the print option on the course page.'],
+                ['Can I use notes offline?', 'Sign in to download module notes as a PDF for offline revision.'],
                 ['Who maintains the course content?', 'Course material is added and reviewed by the CampusNotes administrators for the PTUT and ASTC learning community.'],
               ].map(([question, answer]) => (
                 <details key={question} className="group py-5">

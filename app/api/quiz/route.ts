@@ -49,13 +49,19 @@ function prepareQuiz(questions: QuizQuestion[]): QuizQuestion[] {
   });
 }
 
-function quizResponse(questions: QuizQuestion[], moduleId: string, source: string) {
+function quizResponse(questions: QuizQuestion[], moduleId: string, source: string, includeAnswers = false) {
   const prepared = prepareQuiz(questions);
+  const responseQuestions = includeAnswers
+    ? prepared.map(({ question, options, correct_option, explanation }) => ({
+        question,
+        options,
+        correct_option,
+        explanation,
+      }))
+    : prepared.map(({ question, options }) => ({ question, options }));
+
   return NextResponse.json({
-    questions: prepared.map((question) => ({
-      question: question.question,
-      options: question.options,
-    })),
+    questions: responseQuestions,
     quizToken: createQuizToken(moduleId, prepared),
     source,
   });
@@ -82,6 +88,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => ({}));
     const moduleId = typeof body?.moduleId === 'string' ? body.moduleId.trim() : '';
+    const includeAnswers = body?.mode === 'flashcards';
     if (!moduleId) return NextResponse.json({ error: 'moduleId is required.' }, { status: 400 });
 
     const { data: module, error } = await supabaseAdmin
@@ -122,7 +129,7 @@ Create exactly 8 questions. Use only facts in the notes. Mix conceptual, compari
           typeof question.explanation === 'string'
         ) : [];
         if (questions.length >= 4) {
-          return quizResponse(questions, moduleId, 'ai');
+          return quizResponse(questions, moduleId, 'ai', includeAnswers);
         }
       } catch (generationError) {
         if (!(generationError instanceof AiConfigError)) console.error('Quiz generation failed:', generationError);
@@ -155,11 +162,11 @@ Create exactly 8 questions. Use only facts in the notes. Mix conceptual, compari
       );
 
       if (validStoredMcqs.length > 0) {
-        return quizResponse(validStoredMcqs, moduleId, 'mcq-bank');
+        return quizResponse(validStoredMcqs, moduleId, 'mcq-bank', includeAnswers);
       }
     }
 
-    return quizResponse(fallbackQuiz(module.title, notes), moduleId, 'fallback');
+    return quizResponse(fallbackQuiz(module.title, notes), moduleId, 'fallback', includeAnswers);
   } catch {
     return NextResponse.json({ error: 'Unable to generate quiz.' }, { status: 500 });
   }

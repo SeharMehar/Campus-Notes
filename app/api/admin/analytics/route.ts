@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getSessionFromRequest } from '@/lib/session';
+import { PASSING_SCORE } from '@/lib/quizScoring';
 
 
 interface EventRow {
@@ -123,11 +124,11 @@ export async function GET(request: Request) {
   const buckets = [
     { label: '0–39%', count: scores.filter((s) => s < 40).length },
     { label: '40–59%', count: scores.filter((s) => s >= 40 && s < 60).length },
-    { label: '60–79%', count: scores.filter((s) => s >= 60 && s < 80).length },
-    { label: '80–100%', count: scores.filter((s) => s >= 80).length },
+    { label: `60–${PASSING_SCORE - 1}%`, count: scores.filter((s) => s >= 60 && s < PASSING_SCORE).length },
+    { label: `${PASSING_SCORE}–100%`, count: scores.filter((s) => s >= PASSING_SCORE).length },
   ];
   const avgScore = scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
-  const passRate = scores.length ? Math.round((scores.filter((s) => s >= 80).length / scores.length) * 100) : null;
+  const passRate = scores.length ? Math.round((scores.filter((s) => s >= PASSING_SCORE).length / scores.length) * 100) : null;
 
   const recent = events.slice(0, 12).map((e) => ({
     at: e.created_at,

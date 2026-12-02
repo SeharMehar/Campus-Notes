@@ -35,7 +35,7 @@ function FlashcardsContent() {
     markStudyDay();
     (async () => {
       try {
-        const res = await fetch('/api/quiz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ moduleId }) });
+        const res = await fetch('/api/quiz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ moduleId, mode: 'flashcards' }) });
         const data = await res.json();
         if (!res.ok || !Array.isArray(data.questions) || data.questions.length === 0) throw new Error(data.error || 'No flashcards available for this module yet.');
         setCards(data.questions);
@@ -95,8 +95,8 @@ function FlashcardsContent() {
         </div>
       </div>
 
-      <main className="mx-auto w-full max-w-3xl flex-1 px-6 py-8">
-        {loading && <div className="h-72 animate-pulse bg-[#f1ece5]" />}
+      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {loading && <div className="h-72 animate-pulse rounded-2xl bg-[#f1ece5]" />}
         {error && !loading && (
           <div className="border-l-[5px] border-amber-500 bg-amber-50 p-6 text-slate-800">
             <p className="font-bold">{error}</p>
@@ -113,25 +113,25 @@ function FlashcardsContent() {
             </div>
 
             <button onClick={() => setFlipped((f) => !f)} aria-label="Flip card" className="block w-full [perspective:1200px]">
-              <div className={`relative h-80 w-full transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
-                <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#2e2927] p-8 text-center text-white shadow-xl [backface-visibility:hidden]">
+              <div className={`relative h-[min(60vh,20rem)] min-h-64 w-full transition-transform duration-500 [transform-style:preserve-3d] ${flipped ? '[transform:rotateY(180deg)]' : ''}`}>
+                <div className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto bg-[#2e2927] p-5 text-center text-white shadow-xl [backface-visibility:hidden] sm:p-8">
                   <span className="mb-4 text-xs font-bold uppercase tracking-widest text-[#f2dac7]">Question</span>
-                  <p className="text-xl font-bold leading-8 md:text-2xl">{card.question}</p>
+                  <p className="text-lg font-bold leading-7 sm:text-xl sm:leading-8 md:text-2xl">{card.question}</p>
                   <span className="mt-6 text-xs text-slate-400">Click or press Space to flip</span>
                 </div>
-                <div className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto bg-[#b85c38] p-8 text-center text-white shadow-xl [backface-visibility:hidden] [transform:rotateY(180deg)]">
+                <div className="absolute inset-0 flex flex-col items-center justify-center overflow-y-auto bg-[#b85c38] p-5 text-center text-white shadow-xl [backface-visibility:hidden] [transform:rotateY(180deg)] sm:p-8">
                   <span className="mb-3 text-xs font-bold uppercase tracking-widest text-white/80">Answer</span>
-                  <p className="text-xl font-bold leading-8 md:text-2xl">{card.options[card.correct_option]}</p>
+                  <p className="text-lg font-bold leading-7 sm:text-xl sm:leading-8 md:text-2xl">{card.options[card.correct_option]}</p>
                   {card.explanation && <p className="mt-4 max-w-xl text-sm leading-6 text-white/90">{card.explanation}</p>}
                 </div>
               </div>
             </button>
 
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+            <div className="mt-6 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
               <button onClick={() => go(-1)} disabled={pos === 0} className="w3-btn w3-btn-dark text-sm">❮ Previous</button>
-              <div className="flex gap-3">
-                <button onClick={() => mark(false)} className="flex items-center gap-1.5 rounded bg-[#ea2027] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"><XIcon className="h-4 w-4" /> Still learning</button>
-                <button onClick={() => mark(true)} className="w3-btn text-sm"><Check className="h-4 w-4" /> I know this</button>
+              <div className="flex flex-col gap-2 sm:flex-row sm:gap-3">
+                <button onClick={() => mark(false)} className="flex items-center justify-center gap-1.5 rounded bg-[#ea2027] px-4 py-2 text-sm font-semibold text-white transition hover:opacity-90"><XIcon className="h-4 w-4" /> Still learning</button>
+                <button onClick={() => mark(true)} className="w3-btn justify-center text-sm"><Check className="h-4 w-4" /> I know this</button>
               </div>
             </div>
           </>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Users, Eye, Sparkles, ListChecks, CheckCircle2, Target, MessageCircle, Download, RefreshCw } from 'lucide-react';
 import { AreaChart, BarList, Donut } from './Charts';
+import { PASSING_SCORE } from '@/lib/quizScoring';
 
 interface Analytics {
   setupNeeded?: boolean;
@@ -145,11 +146,11 @@ export default function AnalyticsPanel() {
                 slices={[
                   { label: '0–39%', value: data.scoreBuckets[0].count, color: '#6d6055' },
                   { label: '40–59%', value: data.scoreBuckets[1].count, color: '#f59e0b' },
-                  { label: '60–79%', value: data.scoreBuckets[2].count, color: '#6d6055' },
-                  { label: '80–100%', value: data.scoreBuckets[3].count, color: '#b85c38' },
+                  { label: `60–${PASSING_SCORE - 1}%`, value: data.scoreBuckets[2].count, color: '#6d6055' },
+                  { label: `${PASSING_SCORE}–100%`, value: data.scoreBuckets[3].count, color: '#b85c38' },
                 ]}
               />
-              <p className="mt-4 text-xs font-semibold text-slate-500">Pass rate (≥ 80%): <span className="text-slate-900">{data.totals.passRate === null ? '–' : `${data.totals.passRate}%`}</span></p>
+              <p className="mt-4 text-xs font-semibold text-slate-500">Pass rate (≥ {PASSING_SCORE}%): <span className="text-slate-900">{data.totals.passRate === null ? '–' : `${data.totals.passRate}%`}</span></p>
             </section>
           </div>
 
@@ -178,7 +179,7 @@ export default function AnalyticsPanel() {
                       <tr key={m.id} className="even:bg-[#f4efe8]">
                         <td className="p-2.5 font-medium text-slate-800">{m.title}</td>
                         <td className="p-2.5 text-center text-slate-600">{m.quizzes}</td>
-                        <td className={`p-2.5 text-center font-bold ${(m.avgScore ?? 0) < 80 ? 'text-[#6d6055]' : 'text-[#b85c38]'}`}>{m.avgScore}%</td>
+                        <td className={`p-2.5 text-center font-bold ${(m.avgScore ?? 0) < PASSING_SCORE ? 'text-[#6d6055]' : 'text-[#b85c38]'}`}>{m.avgScore}%</td>
                       </tr>
                     ))}
                   </tbody>

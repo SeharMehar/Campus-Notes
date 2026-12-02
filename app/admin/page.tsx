@@ -5,7 +5,7 @@ import { useState, useEffect } from 'react';
 import { supabase } from '@/lib/supabase';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Layers, FileText, HelpCircle, LayoutDashboard, Plus, Trash2, ChartColumn, Users } from 'lucide-react';
+import { ArrowLeft, Layers, FileText, HelpCircle, LayoutDashboard, Plus, Trash2, ChartColumn, Users, Pencil, X } from 'lucide-react';
 import SiteHeader from '@/components/SiteHeader';
 import AnalyticsPanel from '@/components/AnalyticsPanel';
 import SiteFooter from '@/components/SiteFooter';
@@ -49,6 +49,17 @@ function isEnrollmentType(value: string): value is EnrollmentType {
   return value === 'self' || value === 'assigned' || value === 'approval';
 }
 
+function getRequestErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error) {
+    const message = error.message.trim();
+    if (/failed to fetch|network(?:error)?|load failed/i.test(message)) {
+      return 'Could not reach the server. Check that the application is running and try again.';
+    }
+    if (message) return message;
+  }
+  return fallback;
+}
+
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [isAdmin, setIsAdmin] = useState(false);
@@ -77,6 +88,7 @@ export default function AdminDashboardPage() {
   
   const [moduleTitle, setModuleTitle] = useState('');
   const [moduleContent, setModuleContent] = useState('');
+  const [editingModuleId, setEditingModuleId] = useState<string | null>(null);
 
   
   const [showMcqForm, setShowMcqForm] = useState(false);
@@ -114,7 +126,10 @@ export default function AdminDashboardPage() {
   async function fetchModules(courseId: string) {
     setSelectedCourseId(courseId);
     try {
-      const response = await fetch(`/api/admin/modules?courseId=${encodeURIComponent(courseId)}`, { cache: 'no-store' });
+      const response = await fetch(`/api/admin/modules?courseId=${encodeURIComponent(courseId)}`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Unable to load modules.');
       const data = Array.isArray(result.modules) ? result.modules as Module[] : [];
@@ -131,7 +146,7 @@ export default function AdminDashboardPage() {
       setModules([]);
       setSelectedModuleId('');
       setMcqs([]);
-      showNotice(error instanceof Error ? error.message : 'Unable to load modules.', 'error');
+      showNotice(getRequestErrorMessage(error, 'Unable to load modules.'), 'error');
     }
   }
 
@@ -139,7 +154,10 @@ export default function AdminDashboardPage() {
   async function fetchQuizAndMcqs(moduleId: string) {
     setSelectedModuleId(moduleId);
     try {
-      const response = await fetch(`/api/admin/mcqs?moduleId=${encodeURIComponent(moduleId)}`, { cache: 'no-store' });
+      const response = await fetch(`/api/admin/mcqs?moduleId=${encodeURIComponent(moduleId)}`, {
+        cache: 'no-store',
+        credentials: 'same-origin',
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Unable to load MCQs.');
       setQuizId(result.quizId || '');
@@ -147,7 +165,7 @@ export default function AdminDashboardPage() {
     } catch (error) {
       setQuizId('');
       setMcqs([]);
-      showNotice(error instanceof Error ? error.message : 'Unable to load MCQs.', 'error');
+      showNotice(getRequestErrorMessage(error, 'Unable to load MCQs.'), 'error');
     }
   }
 
@@ -214,30 +232,28 @@ export default function AdminDashboardPage() {
     if (!courseCode || !courseTitle) return;
     setLoading(true);
 
-    const normalizedCode = courseCode.trim().toUpperCase();
-    const safeBase = normalizedCode.replace(/[^A-Z0-9]/g, '') || `COURSE`;
-    let courseId = safeBase;
-    const { data: existingCourse } = await supabase.from('courses').select('id').eq('code', normalizedCode).maybeSingle();
-    if (existingCourse) courseId = `${safeBase}-${Date.now()}`;
-
-    const { error } = await supabase.from('courses').insert([
-      {
-        id: courseId,
-        code: normalizedCode,
-        title: courseTitle.trim(),
-        category: courseCategory,
-        enrollment_type: courseEnrollmentType,
-      },
-    ]).select();
-
-    setLoading(false);
-    if (!error) {
+    try {
+      const response = await fetch('/api/admin/courses', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({
+          code: courseCode.trim(),
+          title: courseTitle.trim(),
+          category: courseCategory,
+          enrollmentType: courseEnrollmentType,
+        }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Course could not be added. Please try again.');
       setCourseCode('');
       setCourseTitle('');
-      fetchCourses();
+      await fetchCourses();
       showNotice('Course added successfully.');
-    } else {
-      showNotice(error?.message || 'Course could not be added. Please try again.', 'error');
+    } catch (error) {
+      showNotice(error instanceof Error ? error.message : 'Course could not be added. Please try again.', 'error');
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -260,35 +276,60 @@ export default function AdminDashboardPage() {
   
   const handleDeleteCourse = async (courseId: string) => {
     if (confirm('Are you sure you want to delete this course? All associated modules will be deleted.')) {
-      await supabase.from('courses').delete().eq('id', courseId);
-      fetchCourses();
+      try {
+        const response = await fetch(`/api/admin/courses?id=${encodeURIComponent(courseId)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Course could not be deleted.');
+        if (selectedCourseId === courseId) clearModuleForm();
+        await fetchCourses();
+        showNotice('Course deleted successfully.');
+      } catch (error) {
+        showNotice(error instanceof Error ? error.message : 'Course could not be deleted.', 'error');
+      }
     }
   };
 
   
-  const handleAddModule = async (e: React.FormEvent) => {
+  const clearModuleForm = () => {
+    setEditingModuleId(null);
+    setModuleTitle('');
+    setModuleContent('');
+  };
+
+  const handleEditModule = (module: Module) => {
+    setEditingModuleId(module.id);
+    setModuleTitle(module.title);
+    setModuleContent(module.content || '');
+  };
+
+  const handleSaveModule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedCourseId || !moduleTitle) return;
+    if (!selectedCourseId || !moduleTitle.trim() || !moduleContent.trim()) return;
     setLoading(true);
 
     try {
       const response = await fetch('/api/admin/modules', {
-        method: 'POST',
+        method: editingModuleId ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
         body: JSON.stringify({
           courseId: selectedCourseId,
+          moduleId: editingModuleId,
           title: moduleTitle.trim(),
           content: moduleContent.trim(),
         }),
       });
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || 'Module could not be added. Please try again.');
-      setModuleTitle('');
-      setModuleContent('');
+      if (!response.ok) throw new Error(result.error || 'Module could not be saved. Please try again.');
+      const wasEditing = Boolean(editingModuleId);
+      clearModuleForm();
       await fetchModules(selectedCourseId);
-      showNotice('Module added successfully.');
+      showNotice(wasEditing ? 'Module updated successfully.' : 'Module added successfully.');
     } catch (error) {
-      showNotice(error instanceof Error ? error.message : 'Module could not be added. Please try again.', 'error');
+      showNotice(getRequestErrorMessage(error, 'Module could not be saved. Please try again.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -298,13 +339,17 @@ export default function AdminDashboardPage() {
   const handleDeleteModule = async (moduleId: string) => {
     if (confirm('Are you sure you want to delete this module?')) {
       try {
-        const response = await fetch(`/api/admin/modules?id=${encodeURIComponent(moduleId)}`, { method: 'DELETE' });
+        const response = await fetch(`/api/admin/modules?id=${encodeURIComponent(moduleId)}`, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+        });
         const result = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(result.error || 'Module could not be deleted.');
+        if (editingModuleId === moduleId) clearModuleForm();
         await fetchModules(selectedCourseId);
         showNotice('Module deleted successfully.');
       } catch (error) {
-        showNotice(error instanceof Error ? error.message : 'Module could not be deleted.', 'error');
+        showNotice(getRequestErrorMessage(error, 'Module could not be deleted.'), 'error');
       }
     }
   };
@@ -628,16 +673,22 @@ export default function AdminDashboardPage() {
 
           {}
           {activeTab === 'Modules' && (
-            <main className="flex-1 flex flex-col lg:flex-row gap-6">
-              <div className="flex-1">
-                <h1 className="text-3xl font-bold text-slate-900 mb-4">Manage Modules</h1>
+            <main className="flex-1 flex flex-col xl:flex-row items-start gap-5">
+              <div className="min-w-0 flex-1">
+                <div className="mb-5">
+                  <h1 className="text-2xl font-bold tracking-tight text-slate-900">Manage Modules</h1>
+                  <p className="mt-1 text-sm text-slate-500">Organize lesson content for each course.</p>
+                </div>
 
-                <div className="mb-4">
+                <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
                   <label className="block text-[10px] font-bold uppercase text-gray-500 mb-1">Select Course</label>
                   <select
                     value={selectedCourseId}
-                    onChange={(e) => fetchModules(e.target.value)}
-                    className="w-full border border-slate-300 rounded p-2.5 bg-white text-xs font-bold text-slate-800 focus:outline-none focus:border-orange-500"
+                    onChange={(e) => {
+                      clearModuleForm();
+                      fetchModules(e.target.value);
+                    }}
+                    className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-semibold text-slate-800 outline-none transition focus:border-[#b85c38] focus:ring-2 focus:ring-[#b85c38]/15"
                   >
                     {courses.map((c) => (
                       <option key={c.id} value={c.id}>Course: {c.code} {c.title}</option>
@@ -645,29 +696,46 @@ export default function AdminDashboardPage() {
                   </select>
                 </div>
 
-                <div className="overflow-x-auto bg-white">
-                  <table className="w-full text-left text-xs border-collapse">
+                <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
+                  <table className="w-full min-w-[36rem] text-left text-xs border-collapse">
                     <thead>
                       <tr className="bg-[#b85c38] text-white font-bold">
-                        <th className="p-3 border-r border-white/30 w-12 text-center">#</th>
-                        <th className="p-3 border-r border-white/30">Module Title</th>
-                        <th className="p-3 text-center w-20">Actions</th>
+                        <th className="w-12 border-r border-white/30 px-3 py-3 text-center">#</th>
+                        <th className="border-r border-white/30 px-4 py-3">Module Title</th>
+                        <th className="w-24 whitespace-nowrap px-2 py-3 text-center">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
                       {modules.length === 0 ? (
                         <tr>
-                          <td colSpan={3} className="p-6 text-center text-gray-400 font-medium">No modules found for this course.</td>
+                          <td colSpan={3} className="p-8 text-center font-medium text-slate-500">No modules found for this course.</td>
                         </tr>
                       ) : (
                         modules.map((m, idx) => (
-                          <tr key={m.id} className="even:bg-[#f4efe8] hover:bg-orange-50 text-slate-800">
-                            <td className="p-3 border-r border-slate-200 text-center font-bold">{idx + 1}</td>
-                            <td className="p-3 border-r border-slate-200 font-bold">{m.title}</td>
-                            <td className="p-3 text-center">
-                              <button onClick={() => handleDeleteModule(m.id)} className="text-red-600 hover:bg-red-50 p-1.5 rounded border border-red-200">
-                                <Trash2 className="w-4 h-4" />
+                          <tr key={m.id} className="text-slate-800 transition-colors even:bg-[#faf7f2] hover:bg-orange-50">
+                            <td className="border-r border-slate-200 px-3 py-3 text-center font-semibold text-slate-500">{idx + 1}</td>
+                            <td className="border-r border-slate-200 px-4 py-3.5 font-semibold">{m.title}</td>
+                            <td className="px-2 py-2 text-center">
+                              <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleEditModule(m)}
+                                aria-label={`Edit ${m.title}`}
+                                title="Edit module"
+                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-700 transition hover:border-slate-400 hover:bg-white"
+                              >
+                                <Pencil className="h-4 w-4" />
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteModule(m.id)}
+                                aria-label={`Delete ${m.title}`}
+                                title="Delete module"
+                                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-red-200 text-red-600 transition hover:border-red-300 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -678,10 +746,11 @@ export default function AdminDashboardPage() {
               </div>
 
               {}
-              <aside className="w-full lg:w-80 bg-[#f1ece5] p-5 shrink-0">
-                <form onSubmit={handleAddModule} className="space-y-4">
-                  <h2 className="text-lg font-bold text-slate-900 pb-2 border-b border-slate-300 flex items-center gap-1">
-                    <Plus className="w-4 h-4" /> Add Module to Course
+              <aside className="w-full shrink-0 rounded-xl border border-slate-200 bg-[#f8f4ee] p-5 shadow-sm xl:w-80">
+                <form onSubmit={handleSaveModule} className="space-y-4">
+                  <h2 className="flex items-center gap-2 border-b border-slate-200 pb-3 text-lg font-bold text-slate-900">
+                    {editingModuleId ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                    {editingModuleId ? 'Edit Module' : 'Add Module to Course'}
                   </h2>
 
                   <div>
@@ -692,7 +761,7 @@ export default function AdminDashboardPage() {
                       value={moduleTitle}
                       onChange={(e) => setModuleTitle(e.target.value)}
                       required
-                      className="w-full border border-slate-300 rounded p-2.5 text-xs text-slate-800 focus:outline-none focus:border-orange-500 font-bold"
+                      className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-sm font-medium text-slate-800 outline-none transition placeholder:font-normal placeholder:text-slate-400 focus:border-[#b85c38] focus:ring-2 focus:ring-[#b85c38]/15"
                     />
                   </div>
 
@@ -704,9 +773,9 @@ export default function AdminDashboardPage() {
                       value={moduleContent}
                       onChange={(e) => setModuleContent(e.target.value)}
                       required
-                      className="w-full border border-slate-300 rounded p-2.5 text-xs text-slate-800 focus:outline-none focus:border-orange-500 font-mono"
+                      className="w-full resize-y rounded-lg border border-slate-300 bg-white p-3 font-mono text-sm leading-6 text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#b85c38] focus:ring-2 focus:ring-[#b85c38]/15"
                     />
-                    <p className="mt-2 text-[10px] leading-relaxed text-gray-500">
+                    <p className="mt-2 text-xs leading-relaxed text-slate-500">
                       Supported: Markdown tables, images, algorithms/code blocks, lists, and headings.
                     </p>
                   </div>
@@ -716,8 +785,18 @@ export default function AdminDashboardPage() {
                     disabled={loading}
                     className="w-full bg-orange-500 text-white font-bold text-xs py-3 rounded hover:bg-orange-600 transition shadow-md"
                   >
-                    {loading ? 'Adding...' : '+ Add Module'}
+                    {loading ? 'Saving...' : editingModuleId ? 'Save Changes' : '+ Add Module'}
                   </button>
+                  {editingModuleId && (
+                    <button
+                      type="button"
+                      onClick={clearModuleForm}
+                      disabled={loading}
+                      className="flex w-full items-center justify-center gap-1 rounded border border-slate-300 py-2 text-xs font-bold text-slate-700 hover:bg-white disabled:opacity-50"
+                    >
+                      <X className="h-4 w-4" /> Cancel Edit
+                    </button>
+                  )}
                 </form>
               </aside>
             </main>

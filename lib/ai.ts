@@ -281,7 +281,7 @@ export function extractJson(text: string): unknown {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
-export const SUMMARY_VERSION = 'v2';
+export const SUMMARY_VERSION = 'v4';
 const MAX_NOTES_CHARS = 40000;
 
 const SUMMARY_SYSTEM_PROMPT = `You are an expert university tutor. Turn the lecture notes into a clear, well-organised study summary, the way ChatGPT or Gemini would explain it to a student who has 5 minutes before an exam.
@@ -310,6 +310,8 @@ Answer in 1-2 sentences.
 Rules:
 - Use ONLY facts found in the notes. Do not invent details and do not add generic filler.
 - Cover the whole module, not just the beginning.
+- Use the per-run emphasis as a lens, but include all major ideas from the notes.
+- Create a fresh synthesis and varied revision questions for each request; do not mention generation metadata.
 - Total length about 350-500 words. No introduction before "## Overview" and no closing remarks after the Q&A.`;
 
 export function extractTakeaways(markdown: string): string[] {
@@ -325,6 +327,13 @@ export function isCompleteSummary(markdown: string): boolean {
   return extractTakeaways(markdown).length >= 4 && /Quick Revision Q&A/i.test(markdown) && /\*\*Q3\./.test(markdown);
 }
 
+function removeEmbeddedImageData(content: string): string {
+  return content
+    .replace(/!\[([^\]]*)\]\(\s*data:image\/[^;]+;base64,[^)]+\)/gi, (_match, alt: string) =>
+      alt.trim() ? `[Image: ${alt.trim()}]` : '[Image omitted]')
+    .replace(/data:image\/[^;]+;base64,[A-Za-z0-9+/=\r\n]+/gi, '[embedded image omitted]');
+}
+
 export function fallbackToMarkdown(s: ModuleSummary): string {
   const takeaways = s.keyTakeaways.map((t, i) => `${i + 1}. ${t}`).join('\n');
   const [body, qa] = s.summary.split(/\n\n### Practice Questions and Answers/);
@@ -335,7 +344,8 @@ export function createFallbackSummary(input: {
   moduleTitle: string;
   content: string;
 }): ModuleSummary {
-  const text = input.content
+  const notes = removeEmbeddedImageData(input.content);
+  const text = notes
     .replace(/```[^]*?```/g, ' ')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
@@ -345,7 +355,7 @@ export function createFallbackSummary(input: {
     .replace(/\s+/g, ' ')
     .trim();
 
-  const headings = Array.from(input.content.matchAll(/^#{2,3}\s+(.+)$/gm), (match) => match[1].trim())
+  const headings = Array.from(notes.matchAll(/^#{2,3}\s+(.+)$/gm), (match) => match[1].trim())
     .filter((heading) => !['Introduction', 'Overview', 'Review Questions', 'Chapter Summary'].includes(heading))
     .slice(0, 5);
 
@@ -388,14 +398,20 @@ export function createFallbackSummary(input: {
 }
 
 
-function buildSummaryPrompt(input: { courseTitle?: string; moduleTitle: string; content: string }): string {
-  let notes = input.content;
+function buildSummaryPrompt(input: {
+  courseTitle?: string;
+  moduleTitle: string;
+  content: string;
+  focus: string;
+  generationKey: string;
+}): string {
+  let notes = removeEmbeddedImageData(input.content);
   if (notes.length > MAX_NOTES_CHARS) {
     
     const half = Math.floor(MAX_NOTES_CHARS / 2);
     notes = `${notes.slice(0, half)}\n\n[...middle of the module shortened...]\n\n${notes.slice(-half)}`;
   }
-  return `Course: ${input.courseTitle || 'University course'}\n\nModule: ${input.moduleTitle}\n\n<notes>\n${notes}\n</notes>`;
+  return `Course: ${input.courseTitle || 'University course'}\n\nModule: ${input.moduleTitle}\n\nEmphasis for this version: ${input.focus}\nGeneration key (never mention): ${input.generationKey}\n\n<notes>\n${notes}\n</notes>`;
 }
 
 
@@ -403,6 +419,8 @@ export async function* streamSummary(input: {
   courseTitle?: string;
   moduleTitle: string;
   content: string;
+  focus: string;
+  generationKey: string;
 }): AsyncGenerator<string> {
   const { gemini, anthropic } = requireKeys();
   const prompt = buildSummaryPrompt(input);

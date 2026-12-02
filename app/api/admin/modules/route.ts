@@ -79,6 +79,33 @@ export async function POST(request: Request) {
   return NextResponse.json({ module: createdModule }, { status: 201 });
 }
 
+export async function PUT(request: Request) {
+  if (!isAdmin(request)) return NextResponse.json({ error: 'Admin login required.' }, { status: 401 });
+  const body = await request.json().catch(() => ({}));
+  const moduleId = typeof body.moduleId === 'string' ? body.moduleId.trim() : '';
+  const courseId = typeof body.courseId === 'string' ? body.courseId.trim() : '';
+  const title = typeof body.title === 'string' ? body.title.trim() : '';
+  const content = typeof body.content === 'string' ? body.content.trim() : '';
+  if (!moduleId || !courseId || !title || !content) {
+    return NextResponse.json({ error: 'Module, course, title, and lesson content are required.' }, { status: 400 });
+  }
+
+  const { data: updatedModule, error } = await supabaseAdmin
+    .from('modules')
+    .update({ title, content })
+    .eq('id', moduleId)
+    .eq('course_id', courseId)
+    .select('id,course_id,title,content,position')
+    .maybeSingle();
+  if (error) {
+    console.error('Admin module update failed:', error);
+    return NextResponse.json({ error: 'Unable to update the module.' }, { status: 500 });
+  }
+  if (!updatedModule) return NextResponse.json({ error: 'Module not found for the selected course.' }, { status: 404 });
+
+  return NextResponse.json({ module: updatedModule });
+}
+
 export async function DELETE(request: NextRequest) {
   if (!isAdmin(request)) return NextResponse.json({ error: 'Admin login required.' }, { status: 401 });
   const id = request.nextUrl.searchParams.get('id')?.trim();

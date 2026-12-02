@@ -6,7 +6,6 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, BookOpen, CheckCircle2, Clock3, GraduationCap, RefreshCw } from 'lucide-react';
 import SiteFooter from '@/components/SiteFooter';
 import SiteHeader from '@/components/SiteHeader';
-import { supabase } from '@/lib/supabase';
 
 interface Student {
   id: string;
@@ -87,14 +86,13 @@ export default function StudentDashboard() {
         throw new Error('This dashboard is available to student accounts.');
       }
 
-      const [courseResult, moduleResult, enrollmentResponse, progressResponse] = await Promise.all([
-        supabase.from('courses').select('id,title,code,enrollment_type').order('title'),
-        supabase.from('modules').select('id,course_id,position'),
+      const [catalogResponse, enrollmentResponse, progressResponse] = await Promise.all([
+        fetch('/api/course-catalog', { cache: 'no-store' }),
         fetch('/api/enrollments', { cache: 'no-store' }),
         fetch('/api/progress', { cache: 'no-store' }),
       ]);
-      if (courseResult.error) throw courseResult.error;
-      if (moduleResult.error) throw moduleResult.error;
+      const catalogData = await catalogResponse.json().catch(() => ({}));
+      if (!catalogResponse.ok) throw new Error(catalogData.error || 'Unable to load the course catalog.');
 
       const enrollmentData = await enrollmentResponse.json().catch(() => ({}));
       if (!enrollmentResponse.ok) throw new Error(enrollmentData.error || 'Unable to load your courses.');
@@ -102,8 +100,8 @@ export default function StudentDashboard() {
       if (!progressResponse.ok) throw new Error(progressData.error || 'Unable to load your learning progress.');
 
       setStudent(currentStudent);
-      setCourses((courseResult.data || []).map((course: Course) => ({ ...course, id: String(course.id) })));
-      setCourseModules((moduleResult.data || []).map((courseModule: CourseModule) => ({
+      setCourses((catalogData.courses || []).map((course: Course) => ({ ...course, id: String(course.id) })));
+      setCourseModules((catalogData.modules || []).map((courseModule: CourseModule) => ({
         ...courseModule,
         id: String(courseModule.id),
         course_id: String(courseModule.course_id),

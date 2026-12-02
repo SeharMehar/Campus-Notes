@@ -44,13 +44,13 @@ CampusNotes brings this together: course modules, AI-generated summaries, an AI 
 - 👀 **Guest Preview** — read the first module of each course without an account.
 - 🔐 **Account-Based Learning** — sign in with email or Google to continue beyond the preview, save progress, and access enrollment-controlled courses.
 - 🎓 **Enrollment Options** — courses may allow self-enrollment, teacher assignment, or teacher approval.
-- ✅ **Quiz-Gated Progression** — pass each module quiz with at least 80% to unlock the next module.
+- ✅ **Quiz-Gated Progression** — pass each module quiz with at least 75% to unlock the next module.
 - 🤖 **AI-Powered Summaries** — turn long lecture notes into clear, focused revision material in seconds.
 - 💬 **Personal AI Tutor** — ask questions about the module you're studying and get answers grounded in your own course notes.
 - 📝 **Practice Quizzes** — test your understanding with quizzes, explanations, and flashcards.
 - 📊 **Progress Dashboard** — track completed modules, quiz scores, study streaks, XP levels, and achievements.
 - 🔖 **Save for Later** — bookmark modules and pick up right where you left off.
-- 🖨️ **Offline Ready** — print any module or export it as a clean PDF for offline revision.
+- 🖨️ **Offline Ready** — sign in to export module notes as a clean PDF for offline revision.
 - 🎨 **Consistent Appearance** — the site uses its branded light theme without a light/dark switch.
 - 🚪 **Easy Sign-Out** — end your student, teacher, or admin session from the site header.
 
@@ -71,7 +71,7 @@ CampusNotes follows a simple four-step learning rhythm:
 |------|--------|-------------|
 | **01** | Choose a course | Find a subject that matches what you're studying |
 | **02** | Preview the first module | Read the opening module without signing in |
-| **03** | Sign in and take the quiz | Later modules require sign-in; pass the quiz with at least 80% |
+| **03** | Sign in and take the quiz | Later modules require sign-in; pass the quiz with at least 75% |
 | **04** | Continue your course | Each passed quiz unlocks the next module and saves progress |
 
 ---
@@ -311,7 +311,7 @@ Proudly built for the learning community at PTUT, in collaboration with ASTC.
 No account is needed to read the first module of a course. Sign in to open later modules, save server-side progress, and access courses that require enrollment.
 
 **How do I unlock the next module?**
-Sign in, complete the current module, and pass its quiz with at least 80%. Each later module unlocks after all previous module quizzes are passed.
+Sign in, complete the current module, and pass its quiz with at least 75%. Each later module unlocks after all previous module quizzes are passed.
 
 **Can I sign out?**
 Use the **Log out** control in the site header or dashboard.

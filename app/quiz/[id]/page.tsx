@@ -10,6 +10,7 @@ import SiteHeader from '@/components/SiteHeader';
 import { track } from '@/lib/track';
 import { addQuizRecord, markStudyDay } from '@/lib/progress';
 import SiteFooter from '@/components/SiteFooter';
+import { PASSING_SCORE } from '@/lib/quizScoring';
 
 interface MCQ {
   id: string;
@@ -228,7 +229,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
   const progressPercentage = Math.round(((currentIndex + 1) / totalQuestions) * 100);
 
   const circ = 2 * Math.PI * 54;
-  const passed = percentageScore >= 80;
+  const passed = percentageScore >= PASSING_SCORE;
 
   return (
     <div className="flex min-h-screen flex-col bg-white font-sans text-slate-800">
@@ -243,6 +244,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#b85c38]">{quizCompleted ? 'Quiz results' : 'Test yourself'}</p>
             <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">{moduleInfo?.title ?? 'Module'} Quiz</h1>
+            <p className="mt-1 text-xs font-medium text-slate-600">Score at least {PASSING_SCORE}% to unlock the next module.</p>
           </div>
           {!quizCompleted && (
             <Link href={moduleInfo ? `/course/${moduleInfo.courseId}` : '/'} className="w3-btn w3-btn-dark text-sm">✕ Quit quiz</Link>
@@ -270,6 +272,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
                 <div className="border-b-4 border-[#6d6055] bg-[#f1ece5] p-4"><span className="block text-3xl font-bold text-[#6d6055]">{incorrectCount}</span><span className="text-xs font-semibold text-slate-600">Incorrect</span></div>
               </div>
               <p className="text-xs font-medium text-slate-500">Attempts on this quiz: {attemptStats.attempts} | Best score: {attemptStats.best}%</p>
+              {!passed && <p className="mt-3 text-sm font-semibold text-[#6d6055]">You need at least {PASSING_SCORE}% to unlock the next module.</p>}
             </div>
           </div>
 

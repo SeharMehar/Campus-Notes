@@ -3,6 +3,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getSessionFromRequest } from '@/lib/session';
 import { loadCourseAccess, moduleAccessFailure } from '@/lib/courseAccess';
 import { readQuizToken } from '@/lib/quizToken';
+import { PASSING_SCORE } from '@/lib/quizScoring';
 
 export async function POST(request: Request) {
   const session = getSessionFromRequest(request);
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
     };
   });
   const score = Math.round((correct / questions.length) * 100);
-  const passed = score >= 80;
+  const passed = score >= PASSING_SCORE;
 
   const { error: attemptError } = await supabaseAdmin.from('quiz_attempts').insert([{
     student_id: user.id,
@@ -91,7 +92,7 @@ export async function POST(request: Request) {
     score,
     correct,
     total: questions.length,
-    passingScore: 80,
+    passingScore: PASSING_SCORE,
     answers,
   });
 }

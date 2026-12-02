@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Flame, Trophy, Bookmark, Target, Award, Lock, ChevronRight } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
 import SiteHeader from '@/components/SiteHeader';
 import SiteFooter from '@/components/SiteFooter';
 import { AreaChart, Donut } from '@/components/Charts';
@@ -25,48 +24,62 @@ export default function ProgressPage() {
   const [last, setLast] = useState<LastVisit | null>(null);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => {
     document.title = 'My Progress | CampusNotes';
     markStudyDay();
-    (async () => {
-      const [{ data: c }, { data: m }] = await Promise.all([
-        supabase.from('courses').select('*'),
-        supabase.from('modules').select('course_id'),
-      ]);
-      const list = ((c as CourseRow[]) ?? []).map((x) => ({ ...x, id: String(x.id) }));
-      const counts: Record<string, number> = {};
-      (m ?? []).forEach((row: { course_id: string | number }) => { counts[String(row.course_id)] = (counts[String(row.course_id)] || 0) + 1; });
-      setCourses(list);
-      setModuleCount(counts);
-      const progressResponse = await fetch('/api/progress', { cache: 'no-store' });
-      if (progressResponse.ok) {
-        const data = await progressResponse.json();
-        const serverCompleted: Record<string, string[]> = {};
-        list.forEach((course) => { serverCompleted[course.id] = []; });
-        (data.progress || []).forEach((row: { course_id: string; module_id: string; completed: boolean }) => {
-          if (row.completed) serverCompleted[String(row.course_id)] = [
-            ...(serverCompleted[String(row.course_id)] || []),
-            row.module_id,
-          ];
+    void (async () => {
+      try {
+        const catalogResponse = await fetch('/api/course-catalog', { cache: 'no-store' });
+        const catalogData = await catalogResponse.json().catch(() => ({}));
+        if (!catalogResponse.ok) throw new Error(catalogData.error || 'Unable to load the course catalog.');
+
+        const list = ((catalogData.courses || []) as CourseRow[]).map((course) => ({
+          ...course,
+          id: String(course.id),
+        }));
+        const counts: Record<string, number> = {};
+        (catalogData.modules || []).forEach((row: { course_id: string | number }) => {
+          const courseId = String(row.course_id);
+          counts[courseId] = (counts[courseId] || 0) + 1;
         });
-        setCompleted(serverCompleted);
-        setHistory((data.attempts || []).map((row: { module_id: string; score: number; attempted_at: string }) => ({
-          moduleId: row.module_id,
-          title: 'Module quiz',
-          score: row.score,
-          at: row.attempted_at,
-        })));
-      } else {
-        setCompleted(getCompletedByCourse(list.map((x) => x.id)));
-        setHistory(getQuizHistory());
+        setCourses(list);
+        setModuleCount(counts);
+
+        const progressResponse = await fetch('/api/progress', { cache: 'no-store' });
+        if (progressResponse.ok) {
+          const data = await progressResponse.json();
+          const serverCompleted: Record<string, string[]> = {};
+          list.forEach((course) => { serverCompleted[course.id] = []; });
+          (data.progress || []).forEach((row: { course_id: string; module_id: string; completed: boolean }) => {
+            if (row.completed) serverCompleted[String(row.course_id)] = [
+              ...(serverCompleted[String(row.course_id)] || []),
+              row.module_id,
+            ];
+          });
+          setCompleted(serverCompleted);
+          setHistory((data.attempts || []).map((row: { module_id: string; score: number; attempted_at: string }) => ({
+            moduleId: row.module_id,
+            title: 'Module quiz',
+            score: row.score,
+            at: row.attempted_at,
+          })));
+        } else {
+          setCompleted(getCompletedByCourse(list.map((course) => course.id)));
+          setHistory(getQuizHistory());
+        }
+        setBookmarks(getBookmarks());
+        setDays(getStudyDays());
+        setCounters(getCounters());
+        setLast(getLastVisit());
+        setNow(Date.now());
+      } catch (error) {
+        console.error('Unable to load course progress:', error);
+        setLoadError(error instanceof Error ? error.message : 'Unable to load your progress.');
+      } finally {
+        setLoading(false);
       }
-      setBookmarks(getBookmarks());
-      setDays(getStudyDays());
-      setCounters(getCounters());
-      setLast(getLastVisit());
-      setNow(Date.now());
-      setLoading(false);
     })();
   }, []);
 
@@ -112,6 +125,7 @@ export default function ProgressPage() {
       </div>
 
       <main className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-6 py-8">
+        {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-700">{loadError}</p>}
         {last && (
           <Link href={`/course/${last.courseId}`} className="flex items-center justify-between gap-4 rounded-2xl bg-gradient-to-r from-orange-950 to-orange-800 p-5 text-white shadow-lg shadow-orange-950/10 transition hover:from-orange-900 hover:to-orange-700">
             <div>
