@@ -18,7 +18,7 @@ export async function POST(request: Request) {
     let user: { id?: string; email: string; name?: string; role?: string } | null = null;
 
     const envEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-    const envPassword = process.env.ADMIN_PASSWORD;
+    const envPassword = process.env.ADMIN_PASSWORD?.trim();
     if (envEmail && envPassword && cleanEmail === envEmail && password === envPassword) {
       user = { email: envEmail, name: 'Admin', role: 'ADMIN' };
     } else {
