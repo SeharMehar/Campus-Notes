@@ -20,7 +20,6 @@ import TutorChat from '@/components/TutorChat';
 import ModuleIllustration from '@/components/ModuleIllustration';
 import { track } from '@/lib/track';
 import { getLastVisit, isBookmarked, markStudyDay, setLastVisit, toggleBookmark } from '@/lib/progress';
-import { PASSING_SCORE } from '@/lib/quizScoring';
 import Link from 'next/link';
 import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -127,7 +126,7 @@ export default function CourseModulesPage() {
               ? 'Sign in to continue to the next module.'
               : target.lockReason === 'enrollment'
                 ? 'Request or receive enrollment before opening this module.'
-                : `Pass every previous module quiz with at least ${PASSING_SCORE}% to unlock this module.`);
+                : 'This module is currently locked.');
           } else if (!hasCourseAccess) {
             setFetchError(!authenticated
               ? 'You can preview the first module. Sign in to continue learning.'
@@ -280,13 +279,13 @@ export default function CourseModulesPage() {
         ? 'Sign in to continue to the next module.'
         : m.lockReason === 'enrollment'
           ? 'Enrollment is required before accessing this module.'
-          : `Pass every previous module quiz with at least ${PASSING_SCORE}% before opening this module.`);
+          : 'This module is currently locked.');
       return;
     }
     const moduleIndex = modules.findIndex((item) => item.id === m.id);
     const previousModule = moduleIndex > 0 ? modules[moduleIndex - 1] : null;
     if (!canSkipQuizGates && previousModule && !completedModules.includes(previousModule.id)) {
-      setFetchError(`Pass the previous module quiz (${cleanTitle(previousModule.title)}) before opening this module.`);
+      setFetchError('This module is currently locked.');
       return;
     }
     setFetchError('');
@@ -485,9 +484,15 @@ export default function CourseModulesPage() {
                   {isCompleted
                     ? <CheckCircle className={`mt-0.5 h-4 w-4 shrink-0 ${isActive ? 'text-white' : 'text-[#cf7958]'}`} />
                     : isLocked
-                      ? mod.lockReason === 'login'
-                        ? <span className="mt-0.5 shrink-0 text-slate-400" title="Sign in required"><LockKeyhole className="h-3.5 w-3.5" /><span className="sr-only">Sign in required</span></span>
-                        : <span className="mt-0.5 shrink-0 text-[10px] font-bold uppercase text-slate-400">{mod.lockReason === 'enrollment' ? 'Enroll' : 'Quiz'}</span>
+                      ? <span
+                          className="mt-0.5 shrink-0 text-slate-400"
+                          title={mod.lockReason === 'login' ? 'Sign in required' : mod.lockReason === 'enrollment' ? 'Enrollment required' : 'Locked'}
+                        >
+                          <LockKeyhole className="h-3.5 w-3.5" />
+                          <span className="sr-only">
+                            {mod.lockReason === 'login' ? 'Sign in required' : mod.lockReason === 'enrollment' ? 'Enrollment required' : 'Locked'}
+                          </span>
+                        </span>
                       : null}
                 </button>
               );

@@ -158,9 +158,6 @@ function ModuleSummaryContent() {
               {module?.title.replace(/^Module\s+\d+:\s*/i, '') || 'Generating your summary'}
             </h1>
             {courseTitle && <p className="mt-2 text-sm font-medium text-slate-600">{courseTitle}</p>}
-            <p className="mt-3 text-sm leading-6 text-slate-600">
-              Generated from this module’s notes now; a previously saved summary is not reused.
-            </p>
           </header>
 
           <div className="p-5 sm:p-8">

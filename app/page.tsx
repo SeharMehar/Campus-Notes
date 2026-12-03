@@ -8,7 +8,6 @@ import {
   Brain,
   ChartColumnIncreasing,
   CheckCircle2,
-  Clock3,
   Flame,
   Layers3,
   ListChecks,
@@ -451,9 +450,7 @@ export default function CampusNotesHome() {
                       <div className="flex flex-1 flex-col p-5 sm:p-6">
                         <div className="flex items-center justify-between gap-3">
                           <span className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-[#b85c38]">{course.code}</span>
-                          <span className="flex items-center gap-1 text-[11px] font-medium text-slate-400">
-                            <Clock3 className="h-3.5 w-3.5" /> Self-paced
-                          </span>
+                          <span className="h-3.5" aria-hidden="true" />
                         </div>
                         <h3 className="mt-2 min-h-[3.5rem] text-lg font-semibold leading-7 tracking-[-0.02em] text-slate-800">{course.title}</h3>
                         <div className="mt-4 flex items-center gap-1.5 text-xs font-medium text-slate-500">
@@ -543,8 +540,8 @@ export default function CampusNotesHome() {
               {[
                 ['01', 'Choose a course', 'Find a subject that fits what you’re learning.'],
                 ['02', 'Preview the first module', 'Read the opening lesson of every course as a guest.'],
-                ['03', 'Sign in and learn', 'Unlock the next lesson, then pass its quiz with at least 75%.'],
-                ['04', 'Keep moving forward', 'Each passed quiz unlocks the next module and saves your progress.'],
+                ['03', 'Sign in and learn', 'Continue through the course lessons and practise with quizzes.'],
+                ['04', 'Keep moving forward', 'Complete modules, track progress and continue learning.'],
               ].map(([number, title, description]) => (
                 <article key={number} className="rounded-2xl border border-white/10 bg-white/[0.055] p-5">
                   <span className="font-mono text-xs font-bold tracking-widest text-[#f2dac7]">{number}</span>
@@ -565,7 +562,6 @@ export default function CampusNotesHome() {
             <div className="divide-y divide-slate-200 rounded-3xl border border-slate-200 bg-white px-5 sm:px-7">
               {[
                 ['Do I need an account?', 'You can read the first module of each course as a guest. Sign in to unlock later modules, take quizzes, download notes, and save your learning progress.'],
-                ['How do I unlock the next module?', 'Sign in and pass the current module quiz with at least 75%. Every earlier module quiz must be passed before the next module opens.'],
                 ['How do I log out?', 'Choose Log out in the site header or dashboard. You can sign back in whenever you are ready.'],
                 ['What does the AI tutor use to answer?', 'The tutor uses the notes for the module you are studying to keep answers connected to your course material.'],
                 ['Can I use notes offline?', 'Sign in to download module notes as a PDF for offline revision.'],

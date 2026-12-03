@@ -26,6 +26,13 @@ interface AnswerRecord {
   explanation: string;
 }
 
+interface SelectionFeedback {
+  selectedOption: number;
+  correctOption: number;
+  isCorrect: boolean;
+  explanation: string;
+}
+
 function isMCQ(value: unknown): value is MCQ {
   if (!value || typeof value !== 'object') return false;
   const question = value as Partial<MCQ>;
@@ -54,6 +61,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
   const [answerIndices, setAnswerIndices] = useState<number[]>([]);
   const [moduleInfo, setModuleInfo] = useState<{ title: string; courseId: string } | null>(null);
   const [attemptStats, setAttemptStats] = useState({ attempts: 0, best: 0 });
+  const [selectionFeedback, setSelectionFeedback] = useState<SelectionFeedback | null>(null);
 
   const fetchQuizMCQs = useCallback(async () => {
     setLoading(true);
@@ -117,13 +125,30 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
 
   const currentMcq = mcqs[currentIndex];
 
-  const handleSelectOption = (index: number) => {
+  const handleSelectOption = async (index: number) => {
     if (selectedOption !== null) return;
 
     setSelectedOption(index);
     setAnswerIndices((prev) => [...prev, index]);
     setAnsweredCount((prev) => prev + 1);
-
+    setSelectionFeedback(null);
+    try {
+      const response = await fetch('/api/quiz/answer', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ moduleId, selectedOption: index, questionIndex: currentIndex, quizToken }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Unable to check this answer.');
+      setSelectionFeedback({
+        selectedOption: index,
+        correctOption: Number(result.correctOption),
+        isCorrect: result.correct === true,
+        explanation: typeof result.explanation === 'string' ? result.explanation : '',
+      });
+    } catch (error) {
+      setQuizError(error instanceof Error ? error.message : 'Unable to check this answer.');
+    }
   };
 
   const handleNextQuestion = async () => {
@@ -131,6 +156,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
     if (currentIndex < mcqs.length - 1) {
       setCurrentIndex((prev) => prev + 1);
       setSelectedOption(null);
+      setSelectionFeedback(null);
       return;
     }
 
@@ -192,6 +218,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
     setUserAnswers([]);
     setAnswerIndices([]);
     setQuizError('');
+    setSelectionFeedback(null);
     setQuizCompleted(false);
     void fetchQuizMCQs();
   };
@@ -244,7 +271,7 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-[#b85c38]">{quizCompleted ? 'Quiz results' : 'Test yourself'}</p>
             <h1 className="text-2xl font-bold text-slate-900 md:text-3xl">{moduleInfo?.title ?? 'Module'} Quiz</h1>
-            <p className="mt-1 text-xs font-medium text-slate-600">Score at least {PASSING_SCORE}% to unlock the next module.</p>
+            <p className="mt-1 text-xs font-medium text-slate-600">Complete the quiz and review your answers.</p>
           </div>
           {!quizCompleted && (
             <Link href={moduleInfo ? `/course/${moduleInfo.courseId}` : '/'} className="w3-btn w3-btn-dark text-sm">✕ Quit quiz</Link>
@@ -272,7 +299,6 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
                 <div className="border-b-4 border-[#6d6055] bg-[#f1ece5] p-4"><span className="block text-3xl font-bold text-[#6d6055]">{incorrectCount}</span><span className="text-xs font-semibold text-slate-600">Incorrect</span></div>
               </div>
               <p className="text-xs font-medium text-slate-500">Attempts on this quiz: {attemptStats.attempts} | Best score: {attemptStats.best}%</p>
-              {!passed && <p className="mt-3 text-sm font-semibold text-[#6d6055]">You need at least {PASSING_SCORE}% to unlock the next module.</p>}
             </div>
           </div>
 
@@ -330,11 +356,19 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
             {currentMcq.options.map((optionText, idx) => {
               const optionLabel = String.fromCharCode(65 + idx);
               const isSelected = selectedOption === idx;
+              const isCorrectOption = selectionFeedback?.correctOption === idx;
               let style = 'bg-[#f1ece5] hover:bg-[#e7ded4] text-slate-800';
               let badge = null;
               if (selectedOption !== null) {
-                if (isSelected) { style = 'bg-[#b85c38] text-white'; badge = <span className="text-xs font-bold">Selected</span>; }
-                else style = 'bg-[#f1ece5] text-slate-400';
+                if (isCorrectOption) {
+                  style = 'border border-green-500 bg-green-50 text-green-800';
+                  badge = <span className="text-xs font-bold text-green-700">Correct</span>;
+                } else if (isSelected) {
+                  style = 'border border-red-500 bg-red-50 text-red-800';
+                  badge = <span className="text-xs font-bold text-red-700">Incorrect</span>;
+                } else {
+                  style = 'bg-[#f1ece5] text-slate-400';
+                }
               }
               return (
                 <button key={idx} onClick={() => handleSelectOption(idx)} disabled={selectedOption !== null}
@@ -350,13 +384,20 @@ export default function QuizWithBackNavigation({ params }: { params: Promise<{ i
           </div>
 
           {selectedOption !== null && (
-            <p className="mb-6 border-l-[5px] border-[#b85c38] bg-[#f1ece5] p-4 text-sm leading-6 text-slate-700">
-              Your answer is saved. The correct answer and explanation will be shown after submission.
-            </p>
+            selectionFeedback ? (
+              <p className={`mb-6 border-l-[5px] p-4 text-sm leading-6 ${selectionFeedback.isCorrect ? 'border-green-500 bg-green-50 text-green-800' : 'border-red-500 bg-red-50 text-red-800'}`}>
+                <strong>{selectionFeedback.isCorrect ? 'Correct.' : 'Incorrect.'}</strong>{' '}
+                {selectionFeedback.explanation || 'Review the correct option and continue when ready.'}
+              </p>
+            ) : (
+              <p className="mb-6 border-l-[5px] border-[#b85c38] bg-[#f1ece5] p-4 text-sm leading-6 text-slate-700">
+                Checking your answer…
+              </p>
+            )
           )}
 
           {selectedOption !== null && (
-            <div className="flex justify-end"><button onClick={handleNextQuestion} disabled={submitting} className="w3-btn px-7 text-sm disabled:cursor-wait disabled:opacity-60">{submitting ? 'Saving quiz…' : currentIndex < totalQuestions - 1 ? 'Next question ❯' : 'Finish quiz ❯'}</button></div>
+            <div className="flex justify-end"><button onClick={handleNextQuestion} disabled={submitting || selectionFeedback === null} className="w3-btn px-7 text-sm disabled:cursor-wait disabled:opacity-60">{submitting ? 'Saving quiz…' : currentIndex < totalQuestions - 1 ? 'Next question ❯' : 'Finish quiz ❯'}</button></div>
           )}
         </main>
       )}

@@ -256,7 +256,7 @@ export default function StudentDashboard() {
           <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-xl font-bold text-slate-900">Continue learning</h2>
-              <p className="mt-1 text-sm text-slate-500">Your enrolled and self-access courses.</p>
+              <p className="mt-1 text-sm text-slate-500">Your enrolled courses and learning progress.</p>
             </div>
             <Link href="/" className="text-sm font-bold text-[#88432c] hover:underline">Browse all courses</Link>
           </div>
@@ -283,7 +283,7 @@ export default function StudentDashboard() {
                       ? <span className="text-emerald-700">Enrolled</span>
                       : <span>Open access</span>}
                   </div>
-                  <p className="mt-1 text-xs text-slate-500">{course.pending} pending · {course.locked} locked until previous quiz passes</p>
+                  <p className="mt-1 text-xs text-slate-500">{course.pending} in progress · {course.locked} locked</p>
                   <Link href={`/course/${course.id}`} className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#88432c] px-4 py-2.5 text-sm font-bold text-white transition hover:bg-[#6f3024]">
                     {course.completed ? 'Continue course' : 'Start course'} <ArrowRight className="h-4 w-4" />
                   </Link>
