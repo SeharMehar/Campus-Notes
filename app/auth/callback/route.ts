@@ -58,6 +58,8 @@ export async function GET(request: NextRequest) {
     }
 
     const email = data.user.email.trim().toLowerCase();
+    const requestedRole = request.nextUrl.searchParams.get('role');
+    const newUserRole = requestedRole === 'TEACHER' ? 'TEACHER' : 'STUDENT';
     const { data: existingUser, error: profileError } = await supabaseAdmin
       .from('users')
       .select('id,email,name,role')
@@ -81,15 +83,15 @@ export async function GET(request: NextRequest) {
         id: data.user.id,
         email,
         name: data.user.user_metadata?.full_name || data.user.user_metadata?.name || email.split('@')[0],
-        role: 'STUDENT',
+        role: newUserRole,
       };
       const { error: insertError } = await supabaseAdmin.from('users').insert([{
         ...user,
         password_hash: null,
       }]);
       if (insertError) {
-        console.error('Unable to provision Google student profile:', insertError);
-        return loginRedirect(request, 'Google sign-in succeeded, but student profile setup failed. Please contact the administrator.');
+        console.error('Unable to provision Google user profile:', insertError);
+        return loginRedirect(request, 'Google sign-in succeeded, but your profile setup failed. Please contact the administrator.');
       }
     }
 
