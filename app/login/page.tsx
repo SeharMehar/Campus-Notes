@@ -5,6 +5,7 @@ import { Mail, Lock, ArrowLeft, ShieldCheck, Sparkles } from 'lucide-react';
 import { Brand, PartnerLogos } from '@/components/Brand';
 import { createBrowserClient } from '@supabase/ssr';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 export default function LoginPage() {
   useEffect(() => {
@@ -158,7 +159,7 @@ export default function LoginPage() {
             <div className="mb-6 text-center">
               <span className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-50 text-orange-600"><ShieldCheck className="h-6 w-6" /></span>
               <h1 className="text-2xl font-black text-slate-900">Sign In</h1>
-              <p className="mt-1 text-xs text-slate-500">Sign in to your assigned role</p>
+              <p className="mt-1 text-xs text-slate-500">Sign in to your CampusNotes account</p>
             </div>
 
             {errorMsg && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-center text-xs text-red-600">{errorMsg}</div>}
@@ -198,6 +199,10 @@ export default function LoginPage() {
               </svg>
               Continue with Google
             </button>
+
+            <p className="mt-6 text-center text-sm text-slate-500">
+              New to CampusNotes? <Link href="/register" className="font-bold text-orange-700 hover:text-orange-800">Create an account</Link>
+            </p>
           </div>
         </div>
 

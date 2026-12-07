@@ -216,6 +216,7 @@ export default function CampusNotesHome() {
         >
           {user?.role === 'ADMIN' ? 'Admin dashboard' : user?.role === 'TEACHER' ? 'Teacher dashboard' : user?.role === 'STUDENT' ? 'Student dashboard' : 'Sign in'}
         </Link>
+        {!user && <Link href="/register" className="rounded-full border border-[#6f3024] px-4 py-2.5 text-xs font-bold text-[#6f3024] transition hover:bg-orange-50 sm:px-5">Create account</Link>}
       </SiteHeader>
 
       <main>

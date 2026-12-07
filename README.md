@@ -83,7 +83,8 @@ CampusNotes follows a simple four-step learning rhythm:
 | `/` | Landing page — hero section, course catalogue, feature highlights, FAQ |
 | `/student` | Student dashboard — enrolled courses, progress, quiz averages, and module locks |
 | `/progress` | Detailed learning progress — study streak, XP level, quiz average, achievements, saved modules |
-| `/login` | Sign in or create a student account with email or Google |
+| `/login` | Sign in with email or Google |
+| `/register` | Create a student or teacher account with email and password |
 | `/admin` | Admin dashboard — manage courses, modules, MCQ banks, and user roles *(protected route)* |
 | `/teacher` | Teacher dashboard — assign courses, approve requests, and view learner progress *(protected route)* |
 | `/course/[id]` | Course reader; only the first module is available to guests |

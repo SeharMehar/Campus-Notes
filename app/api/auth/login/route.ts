@@ -52,7 +52,7 @@ export async function POST(request: Request) {
           if (authError) console.warn('Supabase email sign-in rejected:', authError.message);
           const message = authError?.message.toLowerCase().includes('not confirmed')
             ? 'Please confirm your email address before signing in.'
-            : 'Invalid email or password. If this is a new account, ask an administrator to create it.';
+            : 'Invalid email or password. New here? Create an account to get started.';
           return NextResponse.json({ error: message }, { status: 401 });
         }
 
