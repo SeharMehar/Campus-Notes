@@ -4,7 +4,7 @@
 
 CampusNotes is a student-first learning platform built for the **Punjab Tianjin University of Technology (PTUT)** community. It brings course notes, AI-powered study tools, and practice quizzes together in one calm, focused place. Students can preview the first module of each course without signing in; an account is required to continue.
 
-🔗 **Live Demo:** [campus-notes-ut6c.vercel.app](https://campus-notes-ut6c.vercel.app/)
+🔗 **Live Demo:** [campus-notes-blond.vercel.app](https://campus-notes-blond.vercel.app/)
 
 ---
 
