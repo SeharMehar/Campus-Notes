@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import SiteHeader from '@/components/SiteHeader';
 import SiteFooter from '@/components/SiteFooter';
+import Toast, { type ToastMessage } from '@/components/Toast';
 import TutorChat from '@/components/TutorChat';
 import ModuleIllustration from '@/components/ModuleIllustration';
 import { track } from '@/lib/track';
@@ -81,6 +82,7 @@ export default function CourseModulesPage() {
 
   const [pdfLoading, setPdfLoading] = useState(false);
   const [pdfError, setPdfError] = useState('');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
 
   
   useEffect(() => {
@@ -208,6 +210,11 @@ export default function CourseModulesPage() {
     const moduleId = String(activeModule.id);
     const value = toggleBookmark({ moduleId, courseId, title: activeModule.title, courseTitle: course?.title });
     setBookmarkState({ moduleId, value });
+    setToast({
+      id: Date.now(),
+      text: value ? 'Module saved to your bookmarks.' : 'Module removed from bookmarks.',
+      variant: value ? 'success' : 'info',
+    });
   };
 
   const handleTakeQuiz = () => {
@@ -425,6 +432,7 @@ export default function CourseModulesPage() {
       downloadLink.click();
       downloadLink.remove();
       window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
+      setToast({ id: Date.now(), text: `Downloaded ${filename}`, variant: 'success' });
     } catch (error) {
       console.error('PDF generation failed:', error);
       setPdfError('Could not generate the PDF. Please reload this module and try again.');
@@ -739,6 +747,7 @@ export default function CourseModulesPage() {
       </div>
 
       {activeModule && <TutorChat key={String(activeModule.id)} moduleId={String(activeModule.id)} courseId={courseId} moduleTitle={cleanTitle(activeModule.title)} />}
+      <Toast toast={toast} onClose={() => setToast(null)} />
       <SiteFooter />
     </div>
   );

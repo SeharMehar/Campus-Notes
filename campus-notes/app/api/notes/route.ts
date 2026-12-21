@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getNotesUser } from '@/lib/notesUser';
+import { sanitizePlainText, sanitizeText } from '@/lib/security';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -74,10 +75,10 @@ export async function POST(request: Request) {
     }
 
     const form = await request.formData();
-    const title = String(form.get('title') || '').trim();
-    const description = String(form.get('description') || '').trim();
-    const subject = String(form.get('subject') || '').trim();
-    const category = String(form.get('category') || '').trim();
+    const title = sanitizePlainText(form.get('title'), 160);
+    const description = sanitizeText(form.get('description'), 2000, true);
+    const subject = sanitizePlainText(form.get('subject'), 120);
+    const category = sanitizePlainText(form.get('category'), 80);
     const file = form.get('file');
 
     if (!title || !subject || !category || !(file instanceof File)) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import SiteFooter from '@/components/SiteFooter';
 import SiteHeader from '@/components/SiteHeader';
+import Toast, { type ToastMessage } from '@/components/Toast';
 import WorkspaceSidebar from '@/components/WorkspaceSidebar';
 import { NotePreviewThumb, WelcomeBannerIllustration } from '@/components/Illustrations';
 
@@ -75,6 +76,8 @@ export default function StudentDashboard() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [notice, setNotice] = useState('');
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastSeqRef = useRef(0);
   const [busyCourseId, setBusyCourseId] = useState<string | null>(null);
 
   const loadDashboard = useCallback(async (showLoading = true) => {
@@ -225,12 +228,18 @@ export default function StudentDashboard() {
       });
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Unable to request course access.');
-      setNotice(result.status === 'pending'
+      const msg = result.status === 'pending'
         ? `Your request for ${course.title} was sent to the teacher.`
-        : `You are enrolled in ${course.title}.`);
+        : `You are enrolled in ${course.title}.`;
+      setNotice(msg);
+      toastSeqRef.current += 1;
+      setToast({ id: toastSeqRef.current, text: msg, variant: 'success' });
       await loadDashboard(false);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : 'Unable to request course access.');
+      const msg = error instanceof Error ? error.message : 'Unable to request course access.';
+      setNotice(msg);
+      toastSeqRef.current += 1;
+      setToast({ id: toastSeqRef.current, text: msg, variant: 'error' });
     } finally {
       setBusyCourseId(null);
     }
@@ -524,6 +533,7 @@ export default function StudentDashboard() {
           )}
         </div>
       </main>
+      <Toast toast={toast} onClose={() => setToast(null)} />
       <SiteFooter />
     </div>
   );

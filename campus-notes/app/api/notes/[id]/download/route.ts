@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getNotesUser } from '@/lib/notesUser';
+import { safeFilename } from '@/lib/security';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 const STORAGE_BUCKET = 'campusnotes-notes';
@@ -72,7 +73,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     return NextResponse.json({ error: 'Unable to download this note.' }, { status: 500 });
   }
 
-  const fileName = `${String(note.title || 'course-notes').replace(/[^a-zA-Z0-9._-]+/g, '_')}.pdf`;
+  const fileName = safeFilename(note.title, 'pdf');
   return new NextResponse(await file.arrayBuffer(), {
     headers: {
       'Content-Type': 'application/pdf',

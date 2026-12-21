@@ -3,7 +3,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getSessionFromRequest } from '@/lib/session';
 import { loadCourseAccess, moduleAccessFailure } from '@/lib/courseAccess';
 import { readQuizToken } from '@/lib/quizToken';
-import { PASSING_SCORE } from '@/lib/quizScoring';
+import { calculateQuizScore } from '@/lib/quizScoring';
 
 export async function POST(request: Request) {
   const session = getSessionFromRequest(request);
@@ -47,21 +47,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: failure.error }, { status: failure.status });
   }
 
-  let correct = 0;
-  const answers = questions.map((question, index) => {
-    const selected = Number(selectedAnswers[index]);
-    const isCorrect = Number.isInteger(selected) && selected === question.correct_option;
-    if (isCorrect) correct += 1;
-    return {
-      question: question.question,
-      selectedOption: Number.isInteger(selected) ? selected : null,
-      correctOption: question.correct_option,
-      correct: isCorrect,
-      explanation: question.explanation,
-    };
-  });
-  const score = Math.round((correct / questions.length) * 100);
-  const passed = score >= PASSING_SCORE;
+  const { passed, score, correct, total, passingScore, answers } = calculateQuizScore(
+    questions,
+    selectedAnswers as number[],
+  );
 
   const { error: attemptError } = await supabaseAdmin.from('quiz_attempts').insert([{
     student_id: user.id,
@@ -69,7 +58,7 @@ export async function POST(request: Request) {
     module_id: moduleId,
     score,
     correct_answers: correct,
-    total_questions: questions.length,
+    total_questions: total,
     passed,
     answers,
   }]);
@@ -91,8 +80,8 @@ export async function POST(request: Request) {
     passed,
     score,
     correct,
-    total: questions.length,
-    passingScore: PASSING_SCORE,
+    total,
+    passingScore,
     answers,
   });
 }

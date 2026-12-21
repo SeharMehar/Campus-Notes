@@ -3,22 +3,23 @@ import { NextResponse } from 'next/server';
 import bcrypt from 'bcryptjs';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { SESSION_COOKIE, createSessionToken, sessionCookieOptions } from '@/lib/session';
+import { isValidEmail, sanitizePlainText } from '@/lib/security';
 import { SELF_SERVICE_ROLES, insertUserWithRole } from '@/lib/userRole';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
-    const name = typeof body?.name === 'string' ? body.name.trim() : '';
+    const name = sanitizePlainText(body?.name, 101);
     const email = typeof body?.email === 'string' ? body.email.trim().toLowerCase() : '';
     const password = typeof body?.password === 'string' ? body.password : '';
-    const department = typeof body?.department === 'string' ? body.department.trim().slice(0, 120) : '';
+    const department = sanitizePlainText(body?.department, 120);
     const rawRole = typeof body?.role === 'string' ? body.role.trim().toUpperCase() : '';
     const role = SELF_SERVICE_ROLES.has(rawRole) ? rawRole : null;
 
     if (!name || name.length > 101) {
       return NextResponse.json({ error: 'Please enter a name of 1 to 101 characters.' }, { status: 400 });
     }
-    if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!isValidEmail(email)) {
       return NextResponse.json({ error: 'Please enter a valid email address.' }, { status: 400 });
     }
     if (password.length < 8 || Buffer.byteLength(password, 'utf8') > 72) {

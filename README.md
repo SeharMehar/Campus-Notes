@@ -1,21 +1,18 @@
 # 📚 CampusNotes
 
-**Learn. Practise. Progress.**
+**Learn. Share. Grow.**
 
-CampusNotes is a student-first learning platform built for the **Punjab Tianjin University of Technology (PTUT)** community. It brings course notes, AI-powered study tools, and practice quizzes together in one calm, focused place. Students can preview the first module of each course without signing in; an account is required to continue.
-
-🔗 **Live Demo:** [campus-notes-ut6c.vercel.app](https://campus-notes-ut6c.vercel.app/)
+CampusNotes is a modern academic learning and study-notes platform built for the **Punjab Tianjin University of Technology (PTUT)** and **ASTC** community. It brings structured course modules, peer & teacher-uploaded PDF study notes, interactive quizzes, flashcards, AI-powered summaries, and an AI study assistant together in one cohesive workspace across four role-based portals: **Student**, **Teacher**, **Creator**, and **Admin**.
 
 ---
 
 ## 📖 Table of Contents
 
 - [About the Project](#about-the-project)
-- [Features](#features)
+- [Role-Based Portals & Features](#role-based-portals--features)
 - [How It Works](#how-it-works)
-- [Pages Overview](#pages-overview)
-- [Sustainable Revenue Model](#sustainable-revenue-model)
-- [Database Setup](#database-setup)
+- [Pages & Routes Overview](#pages--routes-overview)
+- [Database & Storage Setup](#database--storage-setup)
 - [Tech Stack](#tech-stack)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
@@ -29,124 +26,93 @@ CampusNotes is a student-first learning platform built for the **Punjab Tianjin 
 
 ## 📌 About the Project
 
-CampusNotes solves a simple but common problem — students lack organised, course-specific lecture notes, past exam papers, and study material tailored to their exact syllabus and department.
+Students often struggle to find organized, syllabus-aligned lecture notes, revision guides, and practice questions in one reliable place. CampusNotes solves this by combining:
 
-CampusNotes brings this together: course modules, AI-generated summaries, an AI tutor chat, practice quizzes, and persistent student progress.
-
-> The first module of each course is available as a guest preview. Students sign in to access later modules, save progress, and use enrollment-controlled courses. Administrators and teachers have separate role-based dashboards.
+1. **Structured Course Reader** with sequential quiz-gated module progression (first module available as a guest preview).
+2. **Explore Study Notes Marketplace (`/notes`)** where students and teachers browse and download free, admin-moderated PDF notes alongside course study guides.
+3. **AI Study Suite** — an AI Q&A Assistant (`/assistant`), AI Summary Generator (`/summary` with PDF upload & export), and AI Quiz Generator (`/quiz`).
+4. **Dedicated Portals** for Students, Teachers, Note Creators, and Administrators.
 
 ---
 
-## ✨ Features
+## ✨ Role-Based Portals & Features
 
-### For Students
-- 📂 **Browse Courses** — explore courses across Computer Science, Software Engineering, Information Technology, AI, Cyber Security, Data Science, and Human Resources.
-- 👀 **Guest Preview** — read the first module of each course without an account.
-- 🔐 **Account-Based Learning** — sign in with email or Google to continue beyond the preview, save progress, and access enrollment-controlled courses.
-- 🎓 **Enrollment Options** — courses may allow self-enrollment, teacher assignment, or teacher approval.
-- ✅ **Quiz-Gated Progression** — pass each module quiz with at least 75% to unlock the next module.
-- 🤖 **AI-Powered Summaries** — turn long lecture notes into clear, focused revision material in seconds.
-- 💬 **Personal AI Tutor** — ask questions about the module you're studying and get answers grounded in your own course notes.
-- 📝 **Practice Quizzes** — test your understanding with quizzes, explanations, and flashcards.
-- 📊 **Progress Dashboard** — track completed modules, quiz scores, study streaks, XP levels, and achievements.
-- 🔖 **Save for Later** — bookmark modules and pick up right where you left off.
-- 🖨️ **Offline Ready** — sign in to export module notes as a clean PDF for offline revision.
-- 🎨 **Consistent Appearance** — the site uses its branded light theme without a light/dark switch.
-- 🚪 **Easy Sign-Out** — end your student, teacher, or admin session from the site header.
+### 🎓 For Students (`/student`, `/progress`, `/notes`)
+- 📂 **Course Catalogue & Enrollment** — browse courses across Computer Science, Software Engineering, Information Technology, Artificial Intelligence, Cyber Security, Data Science, and Human Resources, with self-enrollment, teacher-assigned, or approval-based modes.
+- 👀 **Guest Preview & Quiz-Gated Progression** — preview Module 1 without signing in; sign in and pass each module quiz (75%+) to unlock subsequent modules.
+- 📖 **Explore Notes Marketplace (`/notes`)** — search, filter by department/semester, sort, and download free admin-approved PDF notes.
+- 🤖 **AI Notes Assistant (`/assistant`)** — ask questions directly or grounded in any course module's lecture notes.
+- ✨ **AI Summary Generator (`/summary` & `/summary/[id]`)** — generate concise revision summaries from a topic, pasted notes, an uploaded PDF, or a course module, and export as PDF.
+- 📝 **Practice Quizzes & Flashcards (`/quiz`, `/quiz/[id]`, `/flashcards/[id]`)** — take module-locked quizzes or generate custom AI MCQs on any topic, plus interactive flip-card revision.
+- 📊 **Library & Progress (`/progress`)** — track completion %, study streaks, 14-day activity heatmap, quiz score trend, XP/levels, 9 achievements, and bookmarked modules.
 
-### For Administrators
-- 🔑 **Admin Portal** — secure login to manage courses, modules, and quiz content.
-- ➕ **Course Management** — add and remove courses, and choose their enrollment mode.
-- 📘 **Module Management** — upload and structure course notes per subject.
-- ❓ **MCQ Bank Management** — build and maintain quiz question banks per module.
-- 👥 **User Roles** — promote accounts to teacher; teachers can assign courses, review enrollment requests, and see student progress.
+### 📖 For Teachers (`/teacher`, `/teacher/content`)
+- ➕ **Course Creation & Mode Control** — add new courses and configure `self`, `assigned`, or `approval` enrollment modes.
+- ✏️ **Lesson & MCQ Bank Editor (`/teacher/content`)** — create, edit, and organize course modules and module MCQ banks.
+- 📤 **Publish Study Notes** — upload PDF study notes directly to the Explore Notes marketplace.
+- 👥 **Student Management** — assign courses to students, approve/reject enrollment requests, and monitor per-student module completion and quiz averages.
+
+### ✍️ For Note Creators (`/creator`)
+- 📤 **PDF Note Submissions** — upload PDF study notes (up to 10 MB) with title, subject, semester/category, and description.
+- 🔍 **Moderation Tracking** — track submissions across **Published**, **Pending Approval**, and **Rejected** filters, view admin review feedback, and edit or remove submissions.
+
+### 🛡️ For Administrators (`/admin`, `/admin/notes`)
+- 👥 **User & Role Management** — view all accounts, verify users, and manage roles across Student, Teacher, and Creator.
+- 🏢 **Departments, Subjects, Courses & Modules** — manage academic departments, courses, module content, and MCQ banks.
+- ✅ **Notes Moderation Queue (`/admin/notes`)** — review uploaded creator PDFs, inspect files, and approve (publishing free to Explore Notes) or reject with feedback.
+- 📈 **Analytics & Reports** — live engagement metrics, returning visitors, daily activity charts, and module performance powered by `analytics_events`.
 
 ---
 
 ## ⚙️ How It Works
 
-CampusNotes follows a simple four-step learning rhythm:
-
 | Step | Action | Description |
 |------|--------|-------------|
-| **01** | Choose a course | Find a subject that matches what you're studying |
-| **02** | Preview the first module | Read the opening module without signing in |
-| **03** | Sign in and take the quiz | Later modules require sign-in; pass the quiz with at least 75% |
-| **04** | Continue your course | Each passed quiz unlocks the next module and saves progress |
+| **01** | **Explore or Sign Up** | Preview Module 1 of any course on `/` or register on `/register` as a Student, Teacher, or Creator (Email or Google). |
+| **02** | **Learn & Revise** | Read course modules, generate AI summaries, chat with the AI Assistant, and review flashcards. |
+| **03** | **Take Quizzes** | Pass module quizzes with 75%+ to unlock the next module, or generate custom AI practice quizzes on `/quiz`. |
+| **04** | **Share & Moderate Notes** | Creators upload PDF notes on `/creator`; Admins approve them on `/admin/notes`; Students & Teachers download them free on `/notes`. |
 
 ---
 
-## 🖥️ Pages Overview
+## 🖥️ Pages & Routes Overview
 
 | Route | Purpose |
 |-------|---------|
-| `/` | Landing page — hero section, course catalogue, feature highlights, FAQ |
-| `/student` | Student dashboard — enrolled courses, progress, quiz averages, and module locks |
-| `/progress` | Detailed learning progress — study streak, XP level, quiz average, achievements, saved modules |
-| `/login` | Sign in with email or Google |
-| `/register` | Create a student or teacher account with email and password |
-| `/admin` | Admin dashboard — manage courses, modules, MCQ banks, and user roles *(protected route)* |
-| `/teacher` | Teacher dashboard — assign courses, approve requests, and view learner progress *(protected route)* |
-| `/course/[id]` | Course reader; only the first module is available to guests |
-| `/quiz/[id]` | Sign-in-required quiz for a specific module |
-| `/auth/callback` | Completes the Google sign-in callback |
-
-### Homepage Highlights
-- Hero section: *"Make room for your next big idea."*
-- Live counters for **Courses** and **Learning Modules**
-- Course catalogue filterable by category (All / Computer Science / Software Engineering / Information Technology / Artificial Intelligence / Cyber Security / Data Science / Human Resources)
-- Feature grid covering AI summaries, AI tutor, quizzes, progress tracking, bookmarking, and offline/PDF export
-- FAQ accordion answering common student questions
-
-### Student Dashboard (`/student`) Highlights
-- Enrolled-course list and course enrollment actions
-- Module completion, quiz averages, and locked-module counts
-- Pending enrollment requests
-
-### Learning Progress (`/progress`) Highlights
-- **Overall completion %** across all modules
-- **Study streak** tracker (current + personal best)
-- **XP & Level system** to gamify learning
-- **Quiz average** across all attempts
-- **14-day study activity heatmap**
-- **Quiz score trend** chart
-- **Module completion** breakdown
-- **Course progress** per subject
-- **9 Achievements** to unlock:
-  - 🥇 First Step — complete your first module
-  - 🎯 Quiz Starter — finish your first quiz
-  - 💯 Perfectionist — score 100% in a quiz
-  - 🔥 On Fire — study 3 days in a row
-  - 🏆 Week Warrior — study 7 days in a row
-  - 🤖 AI Explorer — generate 3 AI summaries
-  - 🧠 Curious Mind — ask the AI tutor 5 questions
-  - 📚 Dedicated — complete 10 modules
-  - 🎓 Course Master — finish every module of a course
-- **Saved modules** — bookmarked content for quick access
+| `/` | Landing page — hero overview, live course/module counts, filterable course catalogue, study streak banner, features, and FAQ |
+| `/about` | About CampusNotes, mission, feature highlights, and PTUT contact info |
+| `/login` | Role-aware sign-in page (Student, Teacher, Creator, Admin) with Email/Password and Google OAuth |
+| `/register` | Account registration (Student, Teacher, Creator) with department selection and Google Sign-Up |
+| `/auth/callback` | Completes Supabase Google OAuth callback and provisions/resolves LMS user profiles |
+| `/student` | Student dashboard — enrolled courses, course discovery/enrollment, progress overview, and quick actions |
+| `/progress` | Library & progress tracker — XP level, streak, 14-day heatmap, quiz trends, 9 achievements, and saved bookmarks |
+| `/notes` | Explore Study Notes marketplace — search, filter by department/semester, and download approved PDFs |
+| `/course/[id]` | Course reader — module list, Markdown/diagram notes, PDF export, bookmarks, and inline AI Tutor |
+| `/quiz` | Direct AI Quiz Generator — generate custom MCQs from any topic or pasted study notes |
+| `/quiz/[id]` | Module-specific quiz flow with signed quiz tokens and instant explanations |
+| `/flashcards/[id]` | Interactive flashcards for module revision |
+| `/summary` | Direct AI Summary Generator (topic, text, PDF upload, or course module) with PDF export |
+| `/summary/[id]` | Module-specific AI summary view |
+| `/assistant` | AI Notes Assistant — direct Q&A or grounded in a chosen course module |
+| `/creator` | Creator dashboard — upload PDF notes, manage submissions, check download stats, and read reviewer feedback |
+| `/teacher` | Teacher dashboard — add/manage courses, upload notes, assign courses, approve enrollments, and track student progress |
+| `/teacher/content` | Teacher content editor — edit module lessons and MCQ question banks |
+| `/admin` | Admin portal — manage users/roles, departments, courses, modules, MCQs, analytics, and system overview |
+| `/admin/notes` | Admin notes moderation — review, download, approve, or reject creator PDF submissions |
+| `/profile` | Profile, avatar, department/semester preferences, notification toggles, and settings |
 
 ---
 
-## 💡 Sustainable Revenue Model
+## 🗄️ Database & Storage Setup
 
-The learning experience can remain free for students while optional services fund content maintenance and hosting:
+CampusNotes uses **Supabase (PostgreSQL + Auth + Storage)**:
 
-1. **Freemium:** keep course previews and core learning free; offer optional premium study tools or curated advanced courses.
-2. **Institutional plans:** offer universities or departments managed cohorts, teacher tools, analytics, and institution-specific content.
-3. **Certificates:** offer optional, paid assessments and certificates only where the institution can verify completion.
-4. **Corporate learning:** license course collections and reporting features to employers or training providers.
+- **Primary Tables:** `users`, `courses`, `modules`, `quizzes`, `mcqs`, `notes`, `course_enrollments`, `student_progress`, `quiz_attempts`, `ai_summaries`, `analytics_events`.
+- **Storage Bucket:** `campusnotes-notes` (private bucket accessed via server-side `supabaseAdmin` routes for creator uploads and authorized downloads).
+- **SQL Migration:** Run [`supabase/add-creator-role.sql`](./supabase/add-creator-role.sql) in the Supabase SQL Editor to ensure the `user_role` enum includes `'CREATOR'` and `public.notes` includes `file_url`. *(The app also includes built-in Supabase Auth metadata and storage-path fallbacks so Creator accounts and PDF uploads work seamlessly even before running the migration.)*
+- **Content Refresh Script:** [`supabase/refresh-course-content.mjs`](./supabase/refresh-course-content.mjs) can be used to seed or refresh course content.
 
-This is a product strategy, not an implemented payment system. CampusNotes currently has no payment processing, paid tiers, or certificate checkout; any paid features should be added only with clear pricing, institutional approval, and secure payment integration.
-
----
-
-## 🗄️ Database Setup
-
-Apply the SQL files in `supabase/` to the project database using the Supabase SQL Editor. In particular:
-
-- [`add-teacher-role.sql`](./supabase/add-teacher-role.sql) adds the teacher role used by the teacher dashboard and admin role management.
-- [`secure-learning-data.sql`](./supabase/secure-learning-data.sql) restricts direct browser access to protected learning data; module content is served through access-checked server routes. Apply this migration before production—until then, direct database reads may bypass the app's page/API locks.
-
-Do not expose the Supabase service-role key in browser code. Configure it only as a server environment variable (`SUPABASE_SECRET_KEY`).
+> Never expose `SUPABASE_SECRET_KEY` or `AUTH_JWT_SECRET` in client code—keep them server-side only.
 
 ---
 
@@ -154,69 +120,66 @@ Do not expose the Supabase service-role key in browser code. Configure it only a
 
 | Layer | Technology |
 |-------|-----------|
-| **Frontend** | Next.js 16 (App Router), TypeScript |
-| **Styling** | Tailwind CSS |
-| **Backend / Database** | Supabase (PostgreSQL) |
-| **Authentication** | Email/password + Google Sign-In, with role-based LMS sessions |
-| **AI Search (planned)** | Pinecone / pgvector (RAG) |
-| **AI Chat / Summaries** | Server-side Gemini or Anthropic integration through `lib/ai.ts` and API routes |
-| **Charts / Data Viz** | Custom chart components (study activity, quiz trends) |
-| **Payments (future)** | Stripe / JazzCash / EasyPaisa |
-| **Hosting / Deployment** | Vercel |
-| **Version Control** | Git + GitHub |
+| **Framework** | Next.js 16 (App Router), React 19, TypeScript |
+| **Styling** | Tailwind CSS v4, Lucide React Icons |
+| **Backend & Database** | Next.js Route Handlers + Supabase (PostgreSQL, Auth, Storage) |
+| **Authentication** | Signed HMAC session cookies (`cn_session`), `bcryptjs`, + Supabase Google OAuth (PKCE) |
+| **AI Integration** | Server-side Gemini / Anthropic integration (`lib/ai.ts`, `/api/ai/*`, `/api/chat`, `/api/summarize`, `/api/quiz`) |
+| **PDF & Visuals** | `jspdf`, `react-markdown`, `remark-gfm`, `canvas-confetti`, custom SVG illustrations & charts |
+| **Deployment** | Vercel |
 
 ---
 
 ## 📁 Project Structure
 
-```
-campus-notes/
+```text
+Campus Notes/
 ├── app/
-│   ├── admin/page.tsx             # Admin dashboard and user-role management
-│   ├── api/                       # Auth, course access, enrollment, quiz, and admin APIs
-│   ├── auth/callback/route.ts     # Google sign-in callback
-│   ├── course/[id]/page.tsx       # Course reader with preview and progression locks
-│   ├── flashcards/[id]/page.tsx   # Module flashcards
-│   ├── login/page.tsx             # Student and admin sign-in
-│   ├── progress/page.tsx          # Detailed learning progress
-│   ├── quiz/[id]/page.tsx          # Quiz-taking flow
-│   ├── student/page.tsx            # Student dashboard
-│   ├── teacher/page.tsx            # Teacher dashboard
+│   ├── about/page.tsx               # About & contact page
+│   ├── admin/
+│   │   ├── page.tsx                 # Admin dashboard (users, courses, modules, MCQs, analytics)
+│   │   └── notes/page.tsx           # Admin creator-notes moderation queue
+│   ├── api/
+│   │   ├── admin/                   # Admin CRUD & analytics APIs
+│   │   ├── ai/                      # Direct AI assistant, quiz, and summary endpoints
+│   │   ├── auth/                    # Login, register, and session endpoints
+│   │   ├── enrollments/             # Student & teacher enrollment management
+│   │   ├── notes/                   # Notes listing, upload, edit/delete, review, PDF download
+│   │   ├── quiz/                    # Module quiz generation, answer check, attempt submission
+│   │   ├── chat/route.ts            # Module-grounded AI tutor stream
+│   │   ├── course-catalog/route.ts  # Public course & module listing
+│   │   ├── course-modules/route.ts  # Access-checked module content delivery
+│   │   ├── progress/route.ts        # Student progress & quiz attempts
+│   │   ├── summarize/route.ts       # Module summary generation
+│   │   └── track/route.ts           # Analytics event tracking
+│   ├── assistant/page.tsx           # AI Notes Assistant UI
+│   ├── auth/callback/route.ts       # Google OAuth callback handler
+│   ├── course/[id]/page.tsx         # Course reader with progression locks & AI tutor
+│   ├── creator/page.tsx             # Creator dashboard & PDF upload workspace
+│   ├── flashcards/[id]/page.tsx     # Module flashcards
+│   ├── login/page.tsx               # Role-aware Login page
+│   ├── notes/page.tsx               # Explore Study Notes marketplace
+│   ├── profile/page.tsx             # User profile, preferences & settings
+│   ├── progress/page.tsx            # Library, streaks, XP, achievements & charts
+│   ├── quiz/                        # Direct AI Quiz Generator & module quiz flow
+│   ├── register/page.tsx            # Role-aware Registration page
+│   ├── student/page.tsx             # Student dashboard
+│   ├── summary/                     # Direct AI Summary Generator & module summary page
+│   ├── teacher/                     # Teacher dashboard & content/MCQ editor
+│   ├── globals.css
 │   ├── layout.tsx
-│   └── page.tsx                   # Landing page and course catalogue
-├── components/                    # Shared headers, logout, analytics, charts, and tutor UI
-├── lib/
-│   ├── ai.ts                      # AI summary and tutor helpers
-│   ├── courseAccess.ts            # Server-side module-access and quiz-gate rules
-│   ├── progress.ts                # Progress, XP, streak, and achievement helpers
-│   ├── quizToken.ts               # Signed quiz payload helpers
-│   ├── session.ts                 # Role-based LMS sessions
-│   ├── supabase.ts                # Browser Supabase client
-│   └── supabaseAdmin.ts           # Server-only service-role client
-├── supabase/                      # Database SQL setup and security migrations
-├── public/logos/                  # PTUT and ASTC branding assets
-├── PROJECT_GUIDE.md
-├── README.md
+│   └── page.tsx                     # Public landing page & course catalogue
+├── components/                      # AuthShell, Brand, Charts, Illustrations, SiteHeader, SiteFooter, TutorChat, WorkspaceSidebar
+├── lib/                             # ai, courseAccess, notesUser, progress, quizScoring, quizToken, session, supabase, supabaseAdmin, track, userRole
+├── public/logos/                    # PTUT, ASTC & CampusNotes branding assets
+├── supabase/
+│   ├── add-creator-role.sql         # SQL migration for CREATOR enum value & notes.file_url
+│   └── refresh-course-content.mjs   # Course content refresh script
 ├── .env.example
 ├── package.json
-└── tsconfig.json
+├── PROJECT_GUIDE.md
+└── README.md
 ```
-
-### Key Folders Explained
-
-| Folder | Purpose |
-|--------|---------|
-| `app/` | Next.js App Router — every folder here is a route |
-| `app/api/` | Server endpoints; protected learning routes check session, enrollment, and passed quizzes |
-| `app/course/[id]/` | Course content reader and locked-module navigation |
-| `app/admin/`, `app/teacher/`, `app/student/` | Role-specific dashboards |
-| `components/` | Shared header, logout control, footer, charts, and AI tutor UI |
-| `lib/ai.ts` | AI helpers for summaries and tutor responses |
-| `lib/courseAccess.ts` | Enforces guest preview, enrollment, and sequential quiz requirements |
-| `lib/progress.ts` | Core logic for XP, levels, streaks, and achievement unlocking |
-| `lib/session.ts` | Creates and reads role-based LMS sessions |
-| `lib/supabaseAdmin.ts` | Privileged Supabase client (service role) used server-side only |
-| `supabase/` | SQL migrations for teacher roles and protected learning data |
 
 ---
 
@@ -225,21 +188,21 @@ campus-notes/
 ### Prerequisites
 - Node.js 20.9 or newer
 - npm
-- A Supabase project (URL + anon key)
+- A Supabase project (URL, anon key, and service-role secret key)
 
 ### Installation
 
 ```bash
 # Clone the repository
 git clone https://github.com/SeharMehar/Campus-Notes.git
-cd Campus-Notes
+cd "Campus-Notes"
 
 # Install dependencies
 npm install
 
-# Set up environment variables
+# Configure environment variables
 copy .env.example .env
-# then fill in your Supabase credentials (see below)
+# Then fill in your Supabase, Admin, Auth secret, and AI keys in .env
 
 # Run the development server
 npm run dev
@@ -251,7 +214,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 ## 🔑 Environment Variables
 
-Create a `.env` file in the project root with the following:
+Create a `.env` file in the project root based on `.env.example`:
 
 ```env
 ADMIN_EMAIL=your_admin_email
@@ -261,38 +224,28 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_anon_key
 AUTH_JWT_SECRET=use_a_long_random_secret
 SUPABASE_SECRET_KEY=your_server_only_supabase_service_role_key
 GEMINI_API_KEY=your_gemini_api_key
-# Optional alternative provider:
-ANTHROPIC_API_KEY=your_anthropic_api_key
-# Optional model override:
-AI_MODEL=your_model_name
+# Optional alternative AI provider / model override:
+# ANTHROPIC_API_KEY=your_anthropic_api_key
+# AI_MODEL=your_model_name
 ```
 
-> ⚠️ Never commit your real `.env` file. It's already included in `.gitignore`.
-> For the exact variable list, see `.env.example`. The Supabase secret key and authentication secrets must remain server-side.
-
-Before using teacher accounts or deploying protected module content, apply the SQL migrations listed in [Database Setup](#database-setup). Enable Google as an auth provider in Supabase and allow the app callback URL (`/auth/callback`) in the project's redirect URL settings.
+> ⚠️ Never commit your real `.env` file (it is listed in `.gitignore`). For Google OAuth, enable Google in Supabase Authentication and whitelist `/auth/callback` in your Supabase redirect URLs.
 
 ---
 
 ## 🗺️ Roadmap
 
-- [x] Project scaffolding with Next.js + Tailwind + TypeScript
-- [x] Supabase backend integration
-- [x] Admin panel — course/module/MCQ management
-- [x] Public landing page with course catalogue
-- [x] Student progress dashboard with achievements
-- [x] Deployment to Vercel
-- [x] Student, teacher, and admin dashboards
-- [x] Guest preview and sequential quiz-based module access
-- [x] Shared sign-out control
-- [x] Enrollment requests, teacher assignment, and progress summaries
-- [x] AI tutor and summaries through server-side routes
-- [ ] University email verification for students
-- [ ] Document upload for handwritten/typed notes
-- [ ] AI tutor chat fully grounded in course notes (RAG with Pinecone/pgvector)
-- [ ] Peer-to-peer note marketplace with creator payouts
-- [ ] Payment gateway integration (Stripe / JazzCash / EasyPaisa)
-- [ ] Campus beta testing with student societies
+- [x] Next.js 16 App Router + Tailwind CSS v4 + TypeScript setup
+- [x] Supabase PostgreSQL, Auth, and Storage (`campusnotes-notes`) integration
+- [x] Role-based portals for **Student**, **Teacher**, **Creator**, and **Admin**
+- [x] Redesigned Login & Register pages with role selection, department picker, and Google OAuth
+- [x] Creator PDF upload workflow with Admin moderation queue (`/creator` & `/admin/notes`)
+- [x] Explore Study Notes marketplace (`/notes`) with search, department/semester filters, and PDF download
+- [x] Direct AI Assistant (`/assistant`), AI Summary Generator (`/summary`), and AI Quiz Generator (`/quiz`)
+- [x] Sequential quiz-gated course progression, flashcards, streaks, XP, and 9 achievements
+- [ ] University email domain verification (`@students.ptut.edu.pk`)
+- [ ] Vector-based RAG search over uploaded PDF notes (`pgvector` / Pinecone)
+- [ ] Optional creator rewards / institutional licensing
 
 ---
 
@@ -309,31 +262,22 @@ Proudly built for the learning community at PTUT, in collaboration with ASTC.
 ## ❓ FAQ
 
 **Do I need an account?**
-No account is needed to read the first module of a course. Sign in to open later modules, save server-side progress, and access courses that require enrollment.
+No account is needed to browse the landing page, preview the first module of a course, or try the direct AI tools. Sign in to unlock later course modules, save progress, upload notes, or download marketplace PDFs.
 
-**How do I unlock the next module?**
-Sign in, complete the current module, and pass its quiz with at least 75%. Each later module unlocks after all previous module quizzes are passed.
+**How do I sign up or log in as a Creator?**
+On `/register`, select **Creator** (with Email/Password or Google) to create a Creator account, then sign in on `/login` under the **Creator** tab to open `/creator` and submit PDF notes for admin review.
 
-**Can I sign out?**
-Use the **Log out** control in the site header or dashboard.
+**How do I unlock the next course module?**
+Sign in, study the current module, and pass its quiz with at least 75%.
 
-**Are payments available?**
-No. Revenue options in this README are proposals; payment processing and paid plans are not implemented.
-
-**What does the AI tutor use to answer?**
-The tutor uses the notes for the module you're studying, keeping its answers grounded in your actual course material.
-
-**Can I use notes offline?**
-Yes — print a module or save it as a PDF using the print option on the course page.
-
-**Who maintains the course content?**
-Course material is added and reviewed by CampusNotes administrators for the PTUT and ASTC learning community.
+**What does the AI Assistant use to answer?**
+When a course module is selected, the AI tutor answers grounded in that module's notes; in direct mode, it helps with general study questions across subjects.
 
 ---
 
 ## 📄 License
 
-This project is developed as part of **Project 1 (Lab)** — Department of Software Engineering Technology, Punjab Tianjin University of Technology, under the supervision of **Dr. Zaigham Mushtaq**.
+This project is developed as part of **Final Year Project / Project 1** — Department of Software Engineering Technology, Punjab Tianjin University of Technology, under the supervision of **Dr. Zaigham Mushtaq**.
 
 © 2026 CampusNotes. All rights reserved.
 
